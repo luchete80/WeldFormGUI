@@ -662,6 +662,7 @@ bool ModelWriter::writeToFile(std::string fname){
       jstep["implicit"]["maxNodalDisplacementPerStep"] = step->m_maxNodalDisplacementPerStep;
       jstep["implicit"]["maxEffectiveStrainIncrementPerStep"] = step->m_maxEffectiveStrainIncrementPerStep;
       jstep["implicit"]["picardUseFixedPointResidual"] = step->m_picardUseFixedPointResidual;
+      jstep["implicit"]["unilateralActiveSetDamping"] = step->m_unilateralActiveSetDamping;
       jstep["implicit"]["picardStagnationEnabled"] = step->m_picardStagnationEnabled;
       jstep["implicit"]["picardStagnationWindow"] = step->m_picardStagnationWindow;
       jstep["implicit"]["picardStagnationMinIter"] = step->m_picardStagnationMinIter;

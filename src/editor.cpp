@@ -3389,7 +3389,7 @@ bool Editor::stageInitialStateVtkImport(const std::string& filePathName)
     pending.sourcePath = filePathName;
 
     pending.cellIdsByPartId =
-        GroupInitialStateVtkTet4ByPartId(*pending.mesh, pending.hasPartId);
+        GroupInitialStateVtkElementsByPartId(*pending.mesh, pending.hasPartId);
     const InitialStateVtkPlStrain history = InspectInitialStateVtkPlStrain(*pending.mesh, {});
     pending.historyDiagnostic = history.diagnostic;
     pending.plStrainBySourceCellId = history.valuesBySourceCellId;
@@ -3438,7 +3438,9 @@ void Editor::drawPendingInitialStateVtkImportPopup()
   }
 
   ImGui::TextWrapped("Archivo: %s", pending.sourcePath.c_str());
-  ImGui::Text("Tet4 disponibles: %zu", pending.mesh ? pending.mesh->tetCellIds.size() : 0u);
+  const std::size_t availableCells = pending.mesh
+      ? (pending.mesh->tetCellIds.empty() ? pending.mesh->quadCellIds.size() : pending.mesh->tetCellIds.size()) : 0u;
+  ImGui::Text("Elementos deformables disponibles: %zu", availableCells);
   if (pending.mesh && !pending.mesh->surfaceCellIds.empty()) {
     ImGui::Text("Celdas superficiales acompañantes ignoradas: %zu", pending.mesh->surfaceCellIds.size());
   }
@@ -3449,15 +3451,15 @@ void Editor::drawPendingInitialStateVtkImportPopup()
     for (const auto& group : pending.cellIdsByPartId) {
       bool selected = pending.selectedPartIds.find(group.first) != pending.selectedPartIds.end();
       const std::string label = "Part_ID " + std::to_string(group.first) + " (" +
-                                std::to_string(group.second.size()) + " Tet4) — pieza deformable";
+                                std::to_string(group.second.size()) + " elementos) — pieza deformable";
       if (ImGui::Checkbox(label.c_str(), &selected)) {
         if (selected) pending.selectedPartIds.insert(group.first);
         else pending.selectedPartIds.erase(group.first);
       }
     }
   } else {
-    ImGui::TextWrapped("No hay CELL_DATA Part_ID. Confirma solo si todos los Tet4 pertenecen a una pieza deformable; excluye herramientas volumétricas. No se infieren piezas por conectividad ni por valores pl_strain.");
-    ImGui::Checkbox("Confirmo que todos los Tet4 son una sola pieza deformable", &pending.confirmSinglePiece);
+    ImGui::TextWrapped("No hay CELL_DATA Part_ID. Confirma solo si todos los elementos deformables importables pertenecen a una pieza; excluye herramientas. No se infieren piezas por conectividad ni por valores pl_strain.");
+    ImGui::Checkbox("Confirmo que todos los elementos importables son una sola pieza deformable", &pending.confirmSinglePiece);
   }
 
   using HistoryStatus = PendingInitialStateVtkImport::HistoryStatus;
@@ -3470,7 +3472,8 @@ void Editor::drawPendingInitialStateVtkImportPopup()
       }
     }
   } else if (pending.confirmSinglePiece && pending.mesh) {
-    selectedSourceCellIds = pending.mesh->tetCellIds;
+    selectedSourceCellIds = pending.mesh->tetCellIds.empty()
+        ? pending.mesh->quadCellIds : pending.mesh->tetCellIds;
   }
 
   std::vector<std::pair<int, std::vector<vtkIdType>>> selectedGroups;
@@ -3480,7 +3483,8 @@ void Editor::drawPendingInitialStateVtkImportPopup()
       if (group != pending.cellIdsByPartId.end()) selectedGroups.push_back(*group);
     }
   } else if (pending.confirmSinglePiece && pending.mesh) {
-    selectedGroups.emplace_back(-1, pending.mesh->tetCellIds);
+    selectedGroups.emplace_back(-1, pending.mesh->tetCellIds.empty()
+        ? pending.mesh->quadCellIds : pending.mesh->tetCellIds);
   }
 
   if (pending.mesh && selectedSourceCellIds != pending.inspectedSourceCellIds) {
@@ -3516,7 +3520,9 @@ void Editor::drawPendingInitialStateVtkImportPopup()
   ImGui::Separator();
   ImGui::TextWrapped("Origen de historia: CELL_DATA pl_strain en %s", pending.sourcePath.c_str());
   ImGui::TextWrapped("Historia: %s", pending.historyDiagnostic.c_str());
-  ImGui::Text("Tet4 seleccionados: %zu", selectedSourceCellIds.size());
+    ImGui::Text("Elementos seleccionados: %zu", selectedSourceCellIds.size());
+  if (pending.mesh && pending.mesh->tetCellIds.empty() && pending.historyMode == 1)
+    ImGui::TextWrapped("En 2D MINI reconstruye pl_strain central uniforme en los cuatro puntos de Gauss de cada QUAD4; no se importa una distribución plástica por punto.");
   if (pending.historyStatus == HistoryStatus::Available && pending.historyHasRange) {
     ImGui::Text("pl_strain CELL_DATA — cantidad %zu, mínimo %.17g, máximo %.17g",
                 pending.historyCellCount, pending.historyMinimum, pending.historyMaximum);
@@ -3597,7 +3603,12 @@ void Editor::drawPendingInitialStateVtkImportPopup()
         PreparedImport item;
         item.sourcePartId = group.first;
         item.hasSourcePartId = pending.hasPartId;
-        item.converted = ConvertInitialStateVtkTet4CellsToMesh(*pending.mesh, group.second);
+        item.converted = ConvertInitialStateVtkCellsToMesh(*pending.mesh, group.second);
+        if (pending.historyMode == 1 && m_model->getAnalysisType() == Axisymmetric2D) {
+          for (int nodeIndex = 0; nodeIndex < item.converted.mesh->getNodeCount(); ++nodeIndex)
+            if (item.converted.mesh->getNode(nodeIndex)->getPos(0) < 0.0)
+              throw std::runtime_error("Axisymmetric QUAD4 history requires non-negative X radius.");
+        }
         const int historyDecision = pending.historyMode == 1
             ? pending.historyDecisionBySourcePartId[group.first]
             : 2;
@@ -3660,7 +3671,7 @@ void Editor::drawPendingInitialStateVtkImportPopup()
       getApp().Update();
       appendToAppConsole("Importación VTK confirmada: " +
           std::to_string(prepared.size()) + " pieza(s), " +
-          std::to_string(selectedSourceCellIds.size()) + " Tet4; decisión de historia registrada por pieza.\n");
+          std::to_string(selectedSourceCellIds.size()) + " elementos; decisión de historia registrada por pieza.\n");
       ImGui::CloseCurrentPopup();
       pending = PendingInitialStateVtkImport{};
     } catch (const std::exception& error) {

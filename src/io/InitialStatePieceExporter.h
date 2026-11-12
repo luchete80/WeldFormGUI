@@ -6,9 +6,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <locale>
 #include <map>
 #include <set>
@@ -32,8 +34,8 @@ inline bool ExportInitialStatePiece(
     return false;
   };
   const auto& provenance = mesh.getInitialStateProvenance();
-  if (mesh.getDim() != 3 || mesh.getElemCount() <= 0)
-    return fail("Initial-state export requires a non-empty 3D Tet4 mesh.");
+  if ((mesh.getDim() != 2 && mesh.getDim() != 3) || mesh.getElemCount() <= 0)
+    return fail("Initial-state export requires a non-empty 2D QUAD4 or 3D Tet4 mesh.");
   if (!mesh.hasInitialPlasticStrainHistory() || !provenance ||
       !provenance->hasPlasticStrainHistory || !provenance->historyValid)
     return fail("Initial-state export requires validated pl_strain history.");
@@ -66,8 +68,9 @@ inline bool ExportInitialStatePiece(
   std::set<int> currentEids;
   for (int i = 0; i < mesh.getElemCount(); ++i) {
     const Element* element = mesh.getElem(i);
-    if (element == nullptr || element->getNodeCount() != 4)
-      return fail("Initial-state BDF supports Tet4 elements only.");
+    if (element == nullptr || element->getNodeCount() != 4 ||
+        (mesh.getDim() == 2 && element->getNodeCount() != 4))
+      return fail("Initial-state BDF supports QUAD4 in 2D and Tet4 in 3D only.");
     const int currentEid = element->getId();
     if (currentEid <= 0 || currentEid > 99999999 || !currentEids.insert(currentEid).second)
       return fail("Initial-state BDF requires unique positive current EIDs that fit an 8-character field.");
@@ -75,13 +78,27 @@ inline bool ExportInitialStatePiece(
     for (int local = 0; local < element->getNodeCount(); ++local) {
       const int nodeId = element->getNodeId(local);
       if (nodeIds.find(nodeId) == nodeIds.end() || !localNodeIds.insert(nodeId).second)
-        return fail("Tet4 connectivity contains an absent or repeated node ID.");
+        return fail("Element connectivity contains an absent or repeated node ID.");
     }
     const auto& value = element->getInitialPlasticStrain();
     if (!value || !std::isfinite(*value) || *value < 0.0)
-      return fail("Valid pl_strain history must cover every exported Tet4 with a finite non-negative value.");
+      return fail("Valid pl_strain history must cover every exported QUAD4/Tet4 with a finite non-negative value.");
     if (!strainByElement.emplace(element, *value).second)
       return fail("Mesh contains the same Tet4 element pointer more than once.");
+  }
+
+  if (mesh.getDim() == 2) {
+    double minX = std::numeric_limits<double>::infinity(), minY = minX;
+    double maxX = -minX, maxY = -minX;
+    for (int i = 0; i < mesh.getNodeCount(); ++i) {
+      const Node* node = mesh.getNode(i);
+      minX = std::min(minX, node->getPos(0)); maxX = std::max(maxX, node->getPos(0));
+      minY = std::min(minY, node->getPos(1)); maxY = std::max(maxY, node->getPos(1));
+    }
+    const double tol = 1e-10 * std::max(1.0, std::hypot(maxX-minX, maxY-minY));
+    for (int i = 0; i < mesh.getNodeCount(); ++i)
+      if (std::abs(mesh.getNode(i)->getPos(2)) > tol)
+        return fail("Initial-state QUAD4 export requires global XY geometry; no projection is applied.");
   }
 
   std::map<const Element*, int> writtenElementIds;
@@ -89,7 +106,7 @@ inline bool ExportInitialStatePiece(
                             &writtenElementIds))
     return fail("Failed to export the initial-state BDF.");
   if (writtenElementIds.size() != strainByElement.size())
-    return fail("BDF writer did not emit every selected Tet4 element.");
+    return fail("BDF writer did not emit every selected element.");
   std::set<int> writtenEids;
   for (const auto& item : strainByElement) {
     const auto written = writtenElementIds.find(item.first);

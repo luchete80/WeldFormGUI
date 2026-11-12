@@ -350,3 +350,4 @@
 20261016 - Accepted point 12 by source inspection. Build, test execution, and Engine runtime validation remain pending.
 20261030 - Added contact conductance h and constant tool temperature editing, persistence, export validation, and DomainBlocks zoneId; added finite Celsius IC input validation and clarified that Robin Picard remains unconnected.
 20261030 - Legacy targetless Temperature input loads onto the first deformable part, matching the engine's current DomainBlocks[0] support.
+20261112 - Added QUAD4 VTK/VTU import in global XY with CELL_DATA pl_strain retention, CQUAD4 sidecar export, and 2D plane-strain/axisymmetric input gates; mixed Tet4 boundary faces and tool lines retain their separate behavior.

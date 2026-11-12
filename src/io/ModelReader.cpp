@@ -741,6 +741,7 @@ bool ModelReader::readFromFile(const std::string& fname) {
                 step->m_maxNodalDisplacementPerStep = implicit.value("maxNodalDisplacementPerStep", 0.0005);
                 step->m_maxEffectiveStrainIncrementPerStep = implicit.value("maxEffectiveStrainIncrementPerStep", 0.02);
                 step->m_picardUseFixedPointResidual = implicit.value("picardUseFixedPointResidual", false);
+                step->m_unilateralActiveSetDamping = implicit.value("unilateralActiveSetDamping", false);
                 step->m_picardStagnationEnabled = implicit.value("picardStagnationEnabled", false);
                 step->m_picardStagnationWindow = std::max(2, implicit.value("picardStagnationWindow", 10));
                 step->m_picardStagnationMinIter = std::max(0, implicit.value("picardStagnationMinIter", 30));

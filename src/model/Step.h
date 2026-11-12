@@ -100,6 +100,7 @@ public:
   double m_maxNodalDisplacementPerStep = 0.0005;
   double m_maxEffectiveStrainIncrementPerStep = 0.02;
   bool m_picardUseFixedPointResidual = false;
+  bool m_unilateralActiveSetDamping = false;
   bool m_picardStagnationEnabled = false;
   int m_picardStagnationWindow = 10;
   int m_picardStagnationMinIter = 30;

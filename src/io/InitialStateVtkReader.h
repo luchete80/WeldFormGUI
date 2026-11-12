@@ -24,13 +24,15 @@
 #include <string>
 #include <vector>
 
-// Owns a detached copy of imported geometry/results. tetCellIds and
+// Owns a detached copy of imported geometry/results. tetCellIds and quadCellIds
 // surfaceCellIds store original VTK cell indices for later selection and field
 // transfer, before model entities/EIDs exist.
 struct InitialStateVtkMesh {
   vtkSmartPointer<vtkUnstructuredGrid> dataset;
   std::vector<vtkIdType> tetCellIds;
+  std::vector<vtkIdType> quadCellIds;
   std::vector<vtkIdType> surfaceCellIds;
+  std::vector<vtkIdType> lineCellIds;
   std::filesystem::path sourcePath;
 };
 
@@ -108,14 +110,27 @@ inline InitialStateVtkMesh ReadInitialStateVtkMesh(const std::filesystem::path& 
       if (pointIds->GetNumberOfIds() != 4)
         throw std::runtime_error("Celda tetraédrica inválida: Tet4 requiere cuatro nodos.");
       result.tetCellIds.push_back(cellId);
-    } else if (type == VTK_TRIANGLE || type == VTK_QUAD || type == VTK_POLYGON) {
+    } else if (type == VTK_QUAD) {
+      if (pointIds->GetNumberOfIds() != 4)
+        throw std::runtime_error("Celda cuadrilateral inválida: QUAD4 requiere cuatro nodos.");
+      result.quadCellIds.push_back(cellId);
+    } else if (type == VTK_TRIANGLE || type == VTK_POLYGON) {
       result.surfaceCellIds.push_back(cellId); // e.g. contact/tool skin; not imported as FE elements
+    } else if (type == VTK_LINE) {
+      result.lineCellIds.push_back(cellId);
     } else {
-      throw std::runtime_error("Tipo de celda VTK no admitido; solo Tet4 volumétricos y superficies acompañantes.");
+      throw std::runtime_error("Tipo de celda VTK no admitido; solo Tet4, QUAD4, superficies y líneas.");
     }
   }
-  if (result.tetCellIds.empty())
-    throw std::runtime_error("La entrada es exclusivamente superficial: no contiene elementos Tet4.");
+  if (result.tetCellIds.empty() && result.quadCellIds.empty())
+    throw std::runtime_error("La entrada es exclusivamente superficial o no contiene Tet4/QUAD4 deformables.");
+  if (result.tetCellIds.empty() && !result.surfaceCellIds.empty())
+    throw std::runtime_error("Una malla QUAD4 2D no puede mezclar TRI/POLYGON deformables.");
+  if (!result.tetCellIds.empty() && !result.quadCellIds.empty()) {
+    result.surfaceCellIds.insert(result.surfaceCellIds.end(),
+                                 result.quadCellIds.begin(), result.quadCellIds.end());
+    result.quadCellIds.clear();
+  }
 
   for (vtkIdType pointId = 0; pointId < result.dataset->GetNumberOfPoints(); ++pointId) {
     double point[3];
@@ -162,7 +177,11 @@ inline std::map<int, std::vector<vtkIdType>> GroupInitialStateVtkTet4ByPartId(
   }
 
   hasPartId = true;
-  for (vtkIdType cellId : mesh.tetCellIds) {
+  std::vector<vtkIdType> importable = mesh.tetCellIds;
+  // If Tet4 solids are present, QUAD4 cells retain their legacy role as
+  // accompanying boundary/tool faces and are not separate deformable parts.
+  if (importable.empty()) importable = mesh.quadCellIds;
+  for (vtkIdType cellId : importable) {
     const double value = partIds->GetComponent(cellId, 0);
     if (!std::isfinite(value) || std::trunc(value) != value ||
         value < static_cast<double>(std::numeric_limits<int>::lowest()) ||
@@ -175,6 +194,11 @@ inline std::map<int, std::vector<vtkIdType>> GroupInitialStateVtkTet4ByPartId(
     throw std::runtime_error("CELL_DATA Part_ID no identifica ningún grupo Tet4.");
   }
   return groups;
+}
+
+inline std::map<int, std::vector<vtkIdType>> GroupInitialStateVtkElementsByPartId(
+    const InitialStateVtkMesh& mesh, bool& hasPartId) {
+  return GroupInitialStateVtkTet4ByPartId(mesh, hasPartId);
 }
 
 // Read only scalar CELL_DATA pl_strain values for Tet4 cells. Point data is
@@ -210,10 +234,12 @@ inline InitialStateVtkPlStrain InspectInitialStateVtkPlStrain(
 
   std::set<vtkIdType> selectedCells;
   for (vtkIdType cellId : selectedSourceCellIds) {
+    const int type = cellId >= 0 && cellId < mesh.dataset->GetNumberOfCells()
+        ? mesh.dataset->GetCellType(cellId) : -1;
     if (cellId < 0 || cellId >= mesh.dataset->GetNumberOfCells() ||
-        mesh.dataset->GetCellType(cellId) != VTK_TETRA || !selectedCells.insert(cellId).second) {
+        (type != VTK_TETRA && type != VTK_QUAD) || !selectedCells.insert(cellId).second) {
       result.status = InitialStateVtkHistoryStatus::Invalid;
-      result.diagnostic = "La selección de historia contiene una celda inválida o repetida; se aceptan solo Tet4 seleccionados.";
+      result.diagnostic = "La selección contiene una celda inválida o repetida; se aceptan Tet4/QUAD4.";
       return result;
     }
   }
@@ -245,12 +271,14 @@ inline InitialStateVtkPlStrain InspectInitialStateVtkPlStrain(
   }
   result.status = InitialStateVtkHistoryStatus::Available;
   result.diagnostic = selectedCells.empty()
-      ? "CELL_DATA pl_strain escalar válido; selecciona una pieza deformable para validar sus Tet4."
-      : "CELL_DATA pl_strain escalar validado para los Tet4 seleccionados.";
+      ? "CELL_DATA pl_strain escalar válido; selecciona una pieza deformable para validar sus celdas."
+      : "CELL_DATA pl_strain escalar validado para las celdas seleccionadas.";
   return result;
 }
 
 inline InitialStateVtkPlStrain InspectInitialStateVtkPlStrain(
     const InitialStateVtkMesh& mesh) {
-  return InspectInitialStateVtkPlStrain(mesh, mesh.tetCellIds);
+  std::vector<vtkIdType> cells = mesh.tetCellIds;
+  cells.insert(cells.end(), mesh.quadCellIds.begin(), mesh.quadCellIds.end());
+  return InspectInitialStateVtkPlStrain(mesh, cells);
 }

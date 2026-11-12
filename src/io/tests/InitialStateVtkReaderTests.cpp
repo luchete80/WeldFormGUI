@@ -18,6 +18,7 @@
 #include <vtkDataArray.h>
 #include <vtkDoubleArray.h>
 #include <vtkStringArray.h>
+#include <vtkPoints.h>
 
 #include <cmath>
 #include <chrono>
@@ -66,6 +67,118 @@ void testXmlMixedTetAndSurface() {
   check(inspected.valuesBySourceCellId.size() == 1 &&
         std::abs(inspected.valuesBySourceCellId.at(0) - 0.25) < 1e-12,
         "history values map to Tet4 source cell IDs only");
+}
+
+void testQuad4ImportAndPlanarityContract() {
+  InitialStateVtkMesh source;
+  source.dataset = vtkSmartPointer<vtkUnstructuredGrid>::New();
+  auto points = vtkSmartPointer<vtkPoints>::New();
+  points->InsertNextPoint(0.0, 0.0, 0.0);
+  points->InsertNextPoint(2.0, 0.0, 0.0);
+  points->InsertNextPoint(2.0, 1.0, 0.0);
+  points->InsertNextPoint(0.0, 1.0, 0.0);
+  source.dataset->SetPoints(points);
+  vtkIdType ids[4] = {0, 1, 2, 3};
+  source.dataset->InsertNextCell(VTK_QUAD, 4, ids);
+  source.quadCellIds = {0};
+  auto values = vtkSmartPointer<vtkDoubleArray>::New();
+  values->SetName("pl_strain"); values->SetNumberOfComponents(1); values->InsertNextValue(0.42);
+  source.dataset->GetCellData()->AddArray(values);
+  const auto inspected = InspectInitialStateVtkPlStrain(source);
+  check(inspected.status == InitialStateVtkHistoryStatus::Available &&
+        inspected.valuesBySourceCellId.at(0) == 0.42, "QUAD4 CELL_DATA history remains associated");
+  auto converted = ConvertInitialStateVtkCellsToMesh(source, {0});
+  check(converted.mesh->getDim() == 2 && converted.mesh->getElemCount() == 1 &&
+        converted.mesh->getElem(0)->getNodeCount() == 4, "QUAD4 creates a 2D four-node element");
+  converted.mesh->getElem(0)->setInitialPlasticStrain(0.42);
+  InitialStateMeshProvenance provenance;
+  provenance.importedFromVtk = true; provenance.hasPlasticStrainHistory = true;
+  provenance.historyValid = true;
+  converted.mesh->setInitialStateProvenance(provenance);
+  converted.mesh->setInitialStateMaterialDecision(true, 0, "material-test", -1, -1, true);
+  const auto out = std::filesystem::temp_directory_path() /
+      ("wf_quad_state_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(out);
+  std::string diagnostic;
+  check(ExportInitialStatePiece(*converted.mesh, out / "quad.bdf", out / "quad.json", &diagnostic),
+        "QUAD4 pl_strain exports with BDF and sidecar: " + diagnostic);
+  ValidateInitialStateTet4BdfCards(out / "quad.bdf", 1, 2);
+  std::ifstream sidecarInput(out / "quad.json");
+  nlohmann::json sidecar; sidecarInput >> sidecar;
+  check(sidecar["element_fields"]["pl_strain"]["1"] == 0.42,
+        "QUAD4 history sidecar maps state to written CQUAD4 EID");
+  std::filesystem::remove_all(out);
+
+  for (vtkIdType i = 0; i < 4; ++i) points->SetPoint(i, (i == 1 || i == 2) ? 2.0 : 0.0,
+                                                       i >= 2 ? 1.0 : 0.0, 1e-11);
+  auto withinTolerance = ConvertInitialStateVtkCellsToMesh(source, {0});
+  check(std::abs(withinTolerance.mesh->getNode(0)->getPos(2) - 1e-11) < 1e-18,
+        "accepted near-XY coordinates are preserved without projection");
+  points->SetPoint(0, 0.0, 0.0, 3.0);
+  bool rejected = false;
+  try { (void)ConvertInitialStateVtkCellsToMesh(source, {0}); }
+  catch (const std::runtime_error&) { rejected = true; }
+  check(rejected, "nonzero constant Z is rejected; geometry is never projected");
+  points->SetPoint(0, 0.0, 0.0, 0.0);
+  points->SetPoint(2, 2.0, 1.0, 0.1);
+  rejected = false;
+  try { (void)ConvertInitialStateVtkCellsToMesh(source, {0}); }
+  catch (const std::runtime_error&) { rejected = true; }
+  check(rejected, "tilted QUAD4 geometry is rejected");
+}
+
+void testTetBoundaryQuadAndLineClassificationStaysLegacyCompatible() {
+  const auto path = std::filesystem::temp_directory_path() /
+      ("wf_tet_quad_line_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".vtk");
+  {
+    std::ofstream out(path);
+    out << "# vtk DataFile Version 3.0\nfixture\nASCII\nDATASET UNSTRUCTURED_GRID\n"
+        << "POINTS 5 double\n0 0 0 1 0 0 0 1 0 0 0 1 1 1 0\n"
+        << "CELLS 3 13\n4 0 1 2 3\n4 0 1 4 2\n2 1 4\n"
+        << "CELL_TYPES 3\n10\n9\n3\n"
+        << "CELL_DATA 3\nSCALARS pl_strain double 1\nLOOKUP_TABLE default\n0.5 -99 -99\n"
+        << "SCALARS Part_ID int 1\nLOOKUP_TABLE default\n7 8 8\n";
+  }
+  const auto mesh = ReadInitialStateVtkMesh(path);
+  check(mesh.tetCellIds.size() == 1 && mesh.quadCellIds.empty() &&
+        mesh.surfaceCellIds.size() == 1 && mesh.lineCellIds.size() == 1,
+        "Tet4 import ignores accompanying QUAD surface and separate tool line");
+  bool hasPartId = false;
+  const auto groups = GroupInitialStateVtkElementsByPartId(mesh, hasPartId);
+  check(hasPartId && groups.size() == 1 && groups.at(7) == std::vector<vtkIdType>{0},
+        "Tet4 Part_ID grouping excludes QUAD and line cells");
+  check(InspectInitialStateVtkPlStrain(mesh, groups.at(7)).valuesBySourceCellId.at(0) == 0.5,
+        "Tet4 history inspection ignores boundary QUAD filler");
+  std::filesystem::remove(path);
+}
+
+void testQuadReaderAllowsToolLinesAndRejectsMixedTriangle() {
+  namespace fs = std::filesystem;
+  const auto root = fs::temp_directory_path() /
+      ("wf_quad_cell_types_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  fs::create_directories(root);
+  auto writeCells = [&](const fs::path& path, const std::string& cells,
+                        const std::string& types, int cellCount, int cellWords) {
+    std::ofstream out(path);
+    out << "# vtk DataFile Version 3.0\nfixture\nASCII\nDATASET UNSTRUCTURED_GRID\n"
+        << "POINTS 5 double\n0 0 0 1 0 0 1 1 0 0 1 0 2 0 0\n"
+        << "CELLS " << cellCount << " " << cellWords << "\n" << cells
+        << "CELL_TYPES " << cellCount << "\n" << types;
+  };
+  const auto linesPath = root / "quad_line.vtk";
+  writeCells(linesPath, "4 0 1 2 3\n2 3 4\n", "9\n3\n", 2, 8);
+  const auto quadAndLine = ReadInitialStateVtkMesh(linesPath);
+  check(quadAndLine.quadCellIds.size() == 1 && quadAndLine.lineCellIds.size() == 1,
+        "pure QUAD4 import accepts separate tool lines");
+  const auto mixedPath = root / "quad_triangle.vtk";
+  writeCells(mixedPath, "4 0 1 2 3\n3 0 1 4\n", "9\n5\n", 2, 9);
+  bool rejected = false;
+  try { (void)ReadInitialStateVtkMesh(mixedPath); }
+  catch (const std::runtime_error& error) {
+    rejected = std::string(error.what()).find("no puede mezclar TRI/POLYGON") != std::string::npos;
+  }
+  check(rejected, "pure QUAD4 plus TRI is rejected");
+  fs::remove_all(root);
 }
 
 void testMissingAndPointDataHistoryAreExplicit() {
@@ -901,8 +1014,17 @@ void testTopologySnapshotPreservesTransformsAndBlocksEdits() {
   for (int i = 0; i < removed.getElemCount(); ++i)
     removed.getElem(i)->setInitialPlasticStrain(0.3);
   removed.setInitialStateProvenance(provenance);
-  check(removed.removeElement(removed.getElem(0)) && !removed.validateInitialStateTopology(),
-        "element removal invalidates history rather than reassigning values");
+  const bool removedElement = removed.removeElement(removed.getElem(0));
+  check(removedElement && removed.getElemCount() == 1 && removed.getInitialStateProvenance() &&
+        !removed.getInitialStateProvenance()->historyValid &&
+        !removed.getInitialStateProvenance()->historyDiagnostic.empty(),
+        "element removal preserves the remaining scalar but records invalid history and the topology change");
+  std::string removalExportDiagnostic;
+  check(removed.getElem(0)->getInitialPlasticStrain() &&
+        std::abs(*removed.getElem(0)->getInitialPlasticStrain() - 0.3) < 1e-12 &&
+        !ExportInitialStatePiece(removed, root / "removed.bdf", root / "removed.json",
+                                 &removalExportDiagnostic),
+        "remaining element state is retained but invalidated history cannot be exported");
   std::error_code cleanupError;
   fs::remove_all(root, cleanupError);
 }
@@ -987,12 +1109,159 @@ void testMini3dInputWriterReaderAndProjectRoundTrip() {
   std::error_code cleanupError;
   fs::remove_all(root, cleanupError);
 }
+
+void testMini2dHistoryWriterReaderRoundTripsBothAnalyses() {
+  namespace fs = std::filesystem;
+  for (const AnalysisType analysis : {PlaneStrain2D, Axisymmetric2D}) {
+    const auto root = fs::temp_directory_path() /
+        ("wf_mini2d_state_" + std::to_string(static_cast<int>(analysis)) + "_" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root);
+    Model source;
+    source.setName("mini2d_initial_state_case");
+    source.setAnalysisType(analysis);
+    auto* material = new Material_(Elastic_(210000.0, 0.3));
+    material->setDensityConstant(7.8);
+    source.addMaterial(material);
+    auto* step = new Step();
+    step->setStepType(ImplicitStep);
+    step->m_implicitFormulation = ImplicitFormulation::RigidViscoplastic;
+    step->m_implicitType = "default";
+    source.addStep(step);
+
+    InitialStateVtkMesh vtkMesh;
+    vtkMesh.dataset = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    auto points = vtkSmartPointer<vtkPoints>::New();
+    points->InsertNextPoint(1.0, 0.0, 0.0); points->InsertNextPoint(2.0, 0.0, 0.0);
+    points->InsertNextPoint(2.0, 1.0, 0.0); points->InsertNextPoint(1.0, 1.0, 0.0);
+    points->InsertNextPoint(3.0, 0.0, 0.0); points->InsertNextPoint(3.0, 1.0, 0.0);
+    vtkMesh.dataset->SetPoints(points);
+    vtkIdType quad[4] = {0, 1, 2, 3};
+    vtkMesh.dataset->InsertNextCell(VTK_QUAD, 4, quad);
+    vtkIdType adjacentQuad[4] = {1, 4, 5, 2};
+    vtkMesh.dataset->InsertNextCell(VTK_QUAD, 4, adjacentQuad);
+    vtkMesh.quadCellIds = {0, 1};
+    auto history = vtkSmartPointer<vtkDoubleArray>::New();
+    history->SetName("pl_strain"); history->SetNumberOfComponents(1);
+    const double firstHistory = analysis == PlaneStrain2D ? 0.37 : 0.63;
+    const double secondHistory = analysis == PlaneStrain2D ? 0.91 : 0.82;
+    history->InsertNextValue(firstHistory);
+    history->InsertNextValue(secondHistory);
+    vtkMesh.dataset->GetCellData()->AddArray(history);
+    auto converted = ConvertInitialStateVtkCellsToMesh(vtkMesh, {0, 1});
+    converted.mesh->getElem(0)->setInitialPlasticStrain(firstHistory);
+    int firstEid = 41; converted.mesh->getElem(0)->setId(firstEid);
+    converted.mesh->getElem(1)->setInitialPlasticStrain(secondHistory);
+    int secondEid = 7; converted.mesh->getElem(1)->setId(secondEid);
+    converted.mesh->adoptInitialStateStorage(
+        std::move(converted.ownedNodes), std::move(converted.ownedElements));
+    Mesh* mesh = converted.mesh.release();
+    auto* part = new Part(mesh);
+    part->setId(1);
+    part->setType(Elastic);
+    source.addPart(part);
+    const auto materialState = ResolveInitialStateMaterial(source, *part);
+    InitialStateMeshProvenance provenance;
+    provenance.importedFromVtk = true; provenance.hasPlasticStrainHistory = true;
+    provenance.historyValid = true; provenance.historyMaterialDecisionMade = true;
+    provenance.preserveHistoryWithMaterial = true;
+    provenance.historyEffectiveMaterialIndex = materialState.effectiveMaterialIndex;
+    provenance.historyMaterialFingerprint = materialState.fingerprint;
+    provenance.historyDecisionSectionId = materialState.sectionId;
+    provenance.historyDecisionSectionMaterialIndex = materialState.sectionMaterialIndex;
+    provenance.historyDecisionPartWasElastic = materialState.partIsElastic;
+    mesh->setInitialStateProvenance(provenance);
+
+    const auto inputPath = root / "mini2d.wfinput";
+    InputWriter writer(&source);
+    check(writer.writeToFile(inputPath.string()), "2D Picard/default writer exports QUAD4 history");
+    auto inputJson = [&]() { std::ifstream in(inputPath); return ParseJsonRejectDuplicateKeys(in); }();
+    check(inputJson["Configuration"]["domType"] ==
+          (analysis == PlaneStrain2D ? "plStrain" : "AxiSymm"),
+          "2D writer retains the selected plane-strain/axisymmetric analysis");
+    const fs::path sidecarPath = inputPath.parent_path() /
+        inputJson["DomainBlocks"][0]["initialStateFile"].get<std::string>();
+    nlohmann::json exportedState;
+    { std::ifstream in(sidecarPath); in >> exportedState; }
+    check(exportedState["element_fields"]["pl_strain"]["41"] == firstHistory &&
+          exportedState["element_fields"]["pl_strain"]["7"] == secondHistory,
+          "2D sidecar associates heterogeneous history with renumbered BDF EIDs");
+    inputJson["Configuration"]["solver"]["implicit"]["type"] = "default";
+    const auto defaultPath = root / "default.wfinput";
+    { std::ofstream out(defaultPath); out << inputJson.dump(2); }
+    Model imported;
+    InputReader reader(&imported);
+    check(reader.readFromFile(defaultPath.string()), "2D reader accepts Engine default solver alias");
+    auto historyAtEid = [](const Mesh& mesh, int eid) {
+      for (int i = 0; i < mesh.getElemCount(); ++i) {
+        const Element* element = mesh.getElem(i);
+        if (element->getId() == eid && element->getInitialPlasticStrain())
+          return *element->getInitialPlasticStrain();
+      }
+      return -1.0;
+    };
+    check(imported.getPartCount() == 1 && imported.getPart(0)->getMesh()->getDim() == 2 &&
+          std::abs(historyAtEid(*imported.getPart(0)->getMesh(), 41) - firstHistory) < 1e-6 &&
+          std::abs(historyAtEid(*imported.getPart(0)->getMesh(), 7) - secondHistory) < 1e-6,
+          "2D Open Input restores distinct histories by renumbered QUAD4 EID");
+    imported.setName("mini2d_project_roundtrip");
+    const auto projectPath = root / "mini2d.wfmodel";
+    ModelWriter modelWriter(imported);
+    check(modelWriter.writeToFile(projectPath.string()), "2D project writer persists QUAD4 history inline");
+    Model project;
+    ModelReader modelReader(&project);
+    check(modelReader.readFromFile(projectPath.string()) && project.getPartCount() == 1 &&
+          project.getPart(0)->getMesh()->getDim() == 2 &&
+          std::abs(historyAtEid(*project.getPart(0)->getMesh(), 41) - firstHistory) < 1e-6 &&
+          std::abs(historyAtEid(*project.getPart(0)->getMesh(), 7) - secondHistory) < 1e-6,
+          "2D project roundtrip preserves both histories by renumbered QUAD4 EID");
+
+    auto badDimensionJson = inputJson;
+    badDimensionJson["Configuration"]["domType"] = "3D";
+    const auto badDimensionPath = root / "bad_dimension.wfinput";
+    { std::ofstream out(badDimensionPath); out << badDimensionJson.dump(2); }
+    Model badDimensionModel;
+    InputReader badDimensionReader(&badDimensionModel);
+    check(!badDimensionReader.readFromFile(badDimensionPath.string()),
+          "reader rejects a history mesh whose dimension disagrees with analysis");
+
+    auto hybridJson = inputJson;
+    hybridJson["Configuration"]["solver"]["implicit"]["type"] = "hybrid";
+    const auto hybridPath = root / "hybrid.wfinput";
+    { std::ofstream out(hybridPath); out << hybridJson.dump(2); }
+    Model hybridModel;
+    InputReader hybridReader(&hybridModel);
+    check(!hybridReader.readFromFile(hybridPath.string()), "2D history input rejects Hybrid solver");
+
+    step->m_implicitType = "hybrid";
+    InputWriter hybridWriter(&source);
+    check(!hybridWriter.writeToFile((root / "writer_hybrid.wfinput").string()),
+          "2D writer rejects Hybrid solver for history");
+    step->m_implicitType = "default";
+    if (analysis == Axisymmetric2D) {
+      mesh->getNode(0)->translate(-2.0, 0.0, 0.0);
+      InputWriter negativeRadiusWriter(&source);
+      check(!negativeRadiusWriter.writeToFile((root / "negative_radius.wfinput").string()),
+            "axisymmetric history export rejects negative radius");
+    } else {
+      mesh->getNode(0)->translate(-2.0, 0.0, 0.0);
+      InputWriter negativeXWriter(&source);
+      check(negativeXWriter.writeToFile((root / "negative_x_plane_strain.wfinput").string()),
+            "plane-strain history permits negative X coordinates");
+    }
+    std::error_code cleanupError;
+    fs::remove_all(root, cleanupError);
+  }
+}
 } // namespace
 
 int main() {
   try {
     testLegacyLoadsAllCellScalars();
     testXmlMixedTetAndSurface();
+    testQuad4ImportAndPlanarityContract();
+    testTetBoundaryQuadAndLineClassificationStaysLegacyCompatible();
+    testQuadReaderAllowsToolLinesAndRejectsMixedTriangle();
     testMissingAndPointDataHistoryAreExplicit();
     testVectorAndStringHistoryArraysAreRejected();
     testNegativeOrNonFiniteHistoryValuesAreRejected();
@@ -1014,6 +1283,7 @@ int main() {
     testInputSidecarRoundTripRelativeHashAndInlinePersistence();
     testTopologySnapshotPreservesTransformsAndBlocksEdits();
     testMini3dInputWriterReaderAndProjectRoundTrip();
+    testMini2dHistoryWriterReaderRoundTripsBothAnalyses();
   } catch (const std::exception& error) {
     std::cerr << "InitialStateVtkReader test failed: " << error.what() << '\n';
     return 1;

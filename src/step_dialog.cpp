@@ -117,6 +117,7 @@ void StepDialog::InitFromStep(Step *step) {
   m_maxNodalDisplacementPerStep = step->m_maxNodalDisplacementPerStep;
   m_maxEffectiveStrainIncrementPerStep = step->m_maxEffectiveStrainIncrementPerStep;
   m_picardUseFixedPointResidual = step->m_picardUseFixedPointResidual;
+  m_unilateralActiveSetDamping = step->m_unilateralActiveSetDamping;
   m_picardStagnationEnabled = step->m_picardStagnationEnabled;
   m_picardStagnationWindow = step->m_picardStagnationWindow;
   m_picardStagnationMinIter = step->m_picardStagnationMinIter;
@@ -240,6 +241,9 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
 
     if (ImGui::TreeNode("Picard options")) {
       ImGui::Checkbox("Use fixed-point residual", &m_picardUseFixedPointResidual);
+      ImGui::Checkbox("Damp unilateral contact reactivation", &m_unilateralActiveSetDamping);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Limit new contact activations when contact states cycle. Applies to 3D unilateral contact.");
       ImGui::Checkbox("Enable stagnation detection", &m_picardStagnationEnabled);
       ImGui::InputInt("Stagnation window", &m_picardStagnationWindow);
       if (m_picardStagnationWindow < 2) m_picardStagnationWindow = 2;
@@ -356,6 +360,7 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       step->m_maxNodalDisplacementPerStep = m_maxNodalDisplacementPerStep;
       step->m_maxEffectiveStrainIncrementPerStep = m_maxEffectiveStrainIncrementPerStep;
       step->m_picardUseFixedPointResidual = m_picardUseFixedPointResidual;
+      step->m_unilateralActiveSetDamping = m_unilateralActiveSetDamping;
       step->m_picardStagnationEnabled = m_picardStagnationEnabled;
       step->m_picardStagnationWindow = m_picardStagnationWindow;
       step->m_picardStagnationMinIter = m_picardStagnationMinIter;

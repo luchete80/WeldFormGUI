@@ -312,6 +312,63 @@ void testUnilateralContactExportPreservesSettings(const fs::path& directory)
   }
 }
 
+void testUnilateralActiveSetDampingPersistence(const fs::path& directory)
+{
+  const fs::path source = directory / "damping_source.wfinput";
+  {
+    std::ofstream input(source);
+    input << R"({"Configuration":{"domType":"3D"},"Contact":[{}]})";
+  }
+  Model model;
+  InputReader reader(&model);
+  require(reader.readFromFile(source.string()), "damping source input should load");
+  require(model.getStepCount() > 0, "damping input should create a step");
+  Step* step = model.getStep(0);
+  step->setStepType(ImplicitStep);
+  require(!step->m_unilateralActiveSetDamping,
+          "new and imported legacy steps default damping to false");
+
+  for (bool enabled : {false, true}) {
+    step->m_unilateralActiveSetDamping = enabled;
+    const fs::path output = directory /
+        (enabled ? "damping_enabled.wfinput" : "damping_disabled.wfinput");
+    InputWriter writer(&model);
+    require(writer.writeToFile(output.string()), "damping input should write");
+    const json exported = readJson(output);
+    const json& setting = exported["Configuration"]["solver"]["implicit"]
+                                 ["unilateralActiveSetDamping"];
+    require(setting.is_boolean() && setting.get<bool>() == enabled,
+            "input writer must always export the damping boolean");
+    Model roundTrip;
+    InputReader roundTripReader(&roundTrip);
+    require(roundTripReader.readFromFile(output.string()), "damping input should round-trip");
+    require(roundTrip.getStep(0)->m_unilateralActiveSetDamping == enabled,
+            "input reader must preserve damping state");
+  }
+
+  const fs::path legacy = directory / "damping_legacy.wfinput";
+  {
+    std::ofstream input(legacy);
+    input << R"({"Configuration":{"domType":"3D","solver":{"implicit":{}}},"Contact":[{}]})";
+  }
+  Model legacyModel;
+  InputReader legacyReader(&legacyModel);
+  require(legacyReader.readFromFile(legacy.string()), "legacy implicit input should load");
+  require(!legacyModel.getStep(0)->m_unilateralActiveSetDamping,
+          "legacy implicit input without the setting defaults to false");
+
+  step->m_unilateralActiveSetDamping = true;
+  const fs::path project = directory / "damping.wfmodel";
+  ModelWriter writer(model);
+  require(writer.writeToFile(project.string()), "damping project should write");
+  Model projectRoundTrip;
+  ModelReader projectReader(&projectRoundTrip);
+  require(projectReader.readFromFile(project.string()), "damping project should round-trip");
+  require(projectRoundTrip.getStepCount() > 0 &&
+              projectRoundTrip.getStep(0)->m_unilateralActiveSetDamping,
+          "project reader and writer must preserve damping state");
+}
+
 void testUnilateralDiagnosticSettings(const fs::path& directory)
 {
   Model fresh;
@@ -523,6 +580,7 @@ int main(int argc, char** argv)
     testDefaultsAndLegacyInput(directory);
     testFrictionModels(directory);
     testUnilateralContactExportPreservesSettings(directory);
+    testUnilateralActiveSetDampingPersistence(directory);
     testUnilateralDiagnosticSettings(directory);
     testEnabledRoundTripAndPreservation(directory);
     testInvalidWidthsBlockWrites(directory);

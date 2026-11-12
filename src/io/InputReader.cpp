@@ -85,7 +85,7 @@ AnalysisType analysisFromDomType(const std::string& dom_type)
     return PlaneStress2D;
   if (type == "plstrain" || type == "planestrain" || type == "plane_strain")
     return PlaneStrain2D;
-  if (type == "axisymm" || type == "axisymmetric" || type == "axisymmetric2d")
+  if (type == "axisym" || type == "axisymm" || type == "axisymmetric" || type == "axisymmetric2d")
     return Axisymmetric2D;
   return Solid3D;
 }
@@ -161,6 +161,7 @@ void readStep(const json& root, Model* model)
     step->m_maxNodalDisplacementPerStep = implicit.value("maxNodalDisplacementPerStep", step->m_maxNodalDisplacementPerStep);
     step->m_maxEffectiveStrainIncrementPerStep = implicit.value("maxEffectiveStrainIncrementPerStep", step->m_maxEffectiveStrainIncrementPerStep);
     step->m_picardUseFixedPointResidual = implicit.value("picardUseFixedPointResidual", step->m_picardUseFixedPointResidual);
+    step->m_unilateralActiveSetDamping = implicit.value("unilateralActiveSetDamping", step->m_unilateralActiveSetDamping);
     step->m_picardStagnationEnabled = implicit.value("picardStagnationEnabled", step->m_picardStagnationEnabled);
     step->m_picardStagnationWindow = std::max(2, implicit.value("picardStagnationWindow", step->m_picardStagnationWindow));
     step->m_picardStagnationMinIter = std::max(0, implicit.value("picardStagnationMinIter", step->m_picardStagnationMinIter));
@@ -914,7 +915,7 @@ bool InputReader::readFromFile(const std::string& fname)
   }
   if (initialStateBlockCount > 0) {
     if (initialStateBlockCount != 1 || fileDomainBlockCount != 1) {
-      std::cerr << "[InputReader] MINI3D initial-state input supports exactly one file-backed deformable DomainBlock."
+      std::cerr << "[InputReader] MINI initial-state input supports exactly one file-backed deformable DomainBlock."
                 << std::endl;
       return false;
     }
@@ -926,7 +927,9 @@ bool InputReader::readFromFile(const std::string& fname)
     const std::string domType = configuration != nullptr &&
         (!configuration->contains("domType") || configuration->at("domType").is_string())
         ? lowerCopy(configuration->value("domType", std::string("3D"))) : std::string{};
-    const bool isSolid3d = domType == "3d" || domType == "solid3d";
+    const bool isSupportedDomain = domType == "3d" || domType == "solid3d" ||
+        domType == "plstrain" || domType == "planestrain" || domType == "plane_strain" ||
+        domType == "axisym" || domType == "axisymm" || domType == "axisymmetric" || domType == "axisymmetric2d";
     const bool isMini3d = implicit != nullptr && implicit->is_object() &&
         implicit->contains("formulation") && implicit->at("formulation").is_string() &&
         implicit->at("formulation").get<std::string>() == "rigid_viscoplastic";
@@ -934,10 +937,22 @@ bool InputReader::readFromFile(const std::string& fname)
         implicit->contains("restartFile") &&
         (!implicit->at("restartFile").is_string() ||
          !implicit->at("restartFile").get<std::string>().empty());
-    if (!isSolid3d || !isMini3d) {
-      std::cerr << "[InputReader] Initial-state sidecars require the 3D MINI3D rigid-viscoplastic implicit solver; explicit and J2 inputs are unsupported."
+    if (!isSupportedDomain || !isMini3d) {
+      std::cerr << "[InputReader] Initial-state sidecars require a 2D plane-strain/axisymmetric or 3D MINI rigid-viscoplastic implicit solver; explicit and J2 inputs are unsupported."
                 << std::endl;
       return false;
+    }
+    const bool is2dDomain = domType == "plstrain" || domType == "planestrain" ||
+        domType == "plane_strain" || domType == "axisym" || domType == "axisymm" ||
+        domType == "axisymmetric" || domType == "axisymmetric2d";
+    if (is2dDomain) {
+      std::string solverType = implicit->value("type", std::string("picard"));
+      for (char& c : solverType) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      if (solverType != "picard" && solverType != "default") {
+        std::cerr << "[InputReader] 2D initial-state sidecars require the default Picard implicit solver."
+                  << std::endl;
+        return false;
+      }
     }
     if (hasRestart) {
       std::cerr << "[InputReader] An initial-state sidecar cannot be combined with restartFile." << std::endl;
@@ -990,6 +1005,27 @@ bool InputReader::readFromFile(const std::string& fname)
         std::cerr << "[InputReader] Unsupported rigid body type: " << type << std::endl;
       }
       ++fallback_id;
+    }
+  }
+
+  for (int partIndex = 0; partIndex < m_model->getPartCount(); ++partIndex) {
+    Part* part = m_model->getPart(partIndex);
+    if (part == nullptr || part->getMesh() == nullptr ||
+        !part->getMesh()->hasInitialPlasticStrainHistory()) continue;
+    const int expectedDimension = m_model->getAnalysisType() == Solid3D ? 3 : 2;
+    if (part->getMesh()->getDim() != expectedDimension) {
+      std::cerr << "[InputReader] Initial-state history mesh dimension does not match the selected analysis."
+                << std::endl;
+      return false;
+    }
+    if (m_model->getAnalysisType() == Axisymmetric2D) {
+      for (int nodeIndex = 0; nodeIndex < part->getMesh()->getNodeCount(); ++nodeIndex) {
+        if (part->getMesh()->getNode(nodeIndex)->getPos(0) < 0.0) {
+          std::cerr << "[InputReader] Axisymmetric initial-state QUAD4 requires non-negative X radius."
+                    << std::endl;
+          return false;
+        }
+      }
     }
   }
 

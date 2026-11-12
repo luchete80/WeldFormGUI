@@ -64,16 +64,42 @@ bool validateInitialStateHistoryForInput(Model* model, bool implicitWriter)
     part->getMesh()->validateInitialStateTopology();
     if (!part->getMesh()->hasInitialPlasticStrainHistory()) continue;
     ++historyPartCount;
+    const int expectedDimension = model->getAnalysisType() == Solid3D ? 3 : 2;
+    if (part->getMesh()->getDim() != expectedDimension) {
+      std::cerr << "ERROR: initial pl_strain history mesh dimension must match the selected analysis."
+                << std::endl;
+      return false;
+    }
+    if (model->getAnalysisType() == Axisymmetric2D) {
+      for (int nodeIndex = 0; nodeIndex < part->getMesh()->getNodeCount(); ++nodeIndex) {
+        if (part->getMesh()->getNode(nodeIndex)->getPos(0) < 0.0) {
+          std::cerr << "ERROR: axisymmetric initial-state QUAD4 requires non-negative X radius."
+                    << std::endl;
+          return false;
+        }
+      }
+    }
     if (implicitWriter) {
       Step* step = activeStep(model);
-      if (model->getAnalysisType() != Solid3D || step == nullptr || !step->isImplicit() ||
+      const AnalysisType analysis = model->getAnalysisType();
+      if ((analysis != Solid3D && analysis != PlaneStrain2D && analysis != Axisymmetric2D) ||
+          step == nullptr || !step->isImplicit() ||
           !step->usesRigidViscoplasticImplicitSolver()) {
-        std::cerr << "ERROR: initial pl_strain sidecars require the 3D MINI3D rigid-viscoplastic implicit solver; explicit and J2 workflows are unsupported."
+        std::cerr << "ERROR: initial pl_strain sidecars require a plane-strain, axisymmetric, or 3D MINI implicit rigid-viscoplastic solver; explicit and J2 workflows are unsupported."
                   << std::endl;
         return false;
       }
+      if (analysis != Solid3D) {
+        std::string solverType = step->m_implicitType;
+        for (char& c : solverType) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (!solverType.empty() && solverType != "picard" && solverType != "default") {
+          std::cerr << "ERROR: 2D initial pl_strain sidecars require the default Picard implicit solver."
+                    << std::endl;
+          return false;
+        }
+      }
     } else {
-      std::cerr << "ERROR: initial pl_strain sidecars are not supported by the explicit input writer; use 3D MINI3D implicit."
+      std::cerr << "ERROR: initial pl_strain sidecars are not supported by the explicit input writer; use MINI implicit."
                 << std::endl;
       return false;
     }
@@ -89,7 +115,7 @@ bool validateInitialStateHistoryForInput(Model* model, bool implicitWriter)
   }
   if (historyPartCount == 0) return true;
   if (historyPartCount != 1 || deformablePartCount != 1) {
-    std::cerr << "ERROR: MINI3D initial pl_strain input currently supports exactly one meshed deformable part."
+    std::cerr << "ERROR: MINI initial pl_strain input currently supports exactly one meshed deformable part."
               << std::endl;
     return false;
   }
@@ -268,6 +294,7 @@ json makeImplicitSolverJson(const Step *step, bool is3D) {
   implicit["maxNodalDisplacementPerStep"] = step ? step->m_maxNodalDisplacementPerStep : 0.0005;
   implicit["maxEffectiveStrainIncrementPerStep"] = step ? step->m_maxEffectiveStrainIncrementPerStep : 0.02;
   implicit["picardUseFixedPointResidual"] = step ? step->m_picardUseFixedPointResidual : false;
+  implicit["unilateralActiveSetDamping"] = step ? step->m_unilateralActiveSetDamping : false;
   implicit["picardStagnationEnabled"] = step ? step->m_picardStagnationEnabled : false;
   implicit["picardStagnationWindow"] = step ? step->m_picardStagnationWindow : 10;
   implicit["picardStagnationMinIter"] = step ? step->m_picardStagnationMinIter : 30;

@@ -27,11 +27,12 @@
 using InitialStateSidecarJson = nlohmann::json;
 
 inline void ValidateInitialStateTet4BdfCards(const std::filesystem::path& bdfPath,
-                                             std::size_t expectedElementCount) {
+                                             std::size_t expectedElementCount,
+                                             int dimension = 3) {
   std::ifstream bdf(bdfPath);
   if (!bdf.is_open()) throw std::runtime_error("Cannot open sidecar BDF for Tet4 card validation.");
   std::string line;
-  std::size_t tetraCount = 0;
+  std::size_t elementCount = 0;
   std::size_t lineNumber = 0;
   auto trimField = [](const std::string& value) {
     const auto first = value.find_first_not_of(" \t\r\n");
@@ -48,21 +49,21 @@ inline void ValidateInitialStateTet4BdfCards(const std::filesystem::path& bdfPat
     if (first == "+" || first == "*" || first.front() == '+' || first.front() == '*')
       throw std::runtime_error("Initial-state BDF contains an unsupported continuation/large-field card at line " +
                                std::to_string(lineNumber) + ".");
-    if (first == "CTETRA") {
-      if (line.size() > 56 && !trimField(line.substr(56)).empty())
+    if ((dimension == 3 && first == "CTETRA") || (dimension == 2 && first == "CQUAD4")) {
+      if (first == "CTETRA" && line.size() > 56 && !trimField(line.substr(56)).empty())
         throw std::runtime_error("Initial-state BDF contains non-Tet4 CTETRA midside nodes at line " +
                                  std::to_string(lineNumber) + ".");
-      ++tetraCount;
+      ++elementCount;
       continue;
     }
-    if (first == "GRID" || first == "MAT1" || first == "PSOLID")
+    if (first == "GRID" || first == "MAT1" || first == "PSOLID" || first == "PSHELL")
       continue;
-    throw std::runtime_error("Initial-state BDF contains unsupported non-Tet4 card '" + first +
+    throw std::runtime_error("Initial-state BDF contains unsupported card '" + first +
                              "' at line " + std::to_string(lineNumber) + ".");
   }
   if (bdf.bad()) throw std::runtime_error("Failed while reading sidecar BDF cards.");
-  if (tetraCount != expectedElementCount)
-    throw std::runtime_error("Initial-state BDF CTETRA card count does not match loaded mesh elements.");
+  if (elementCount != expectedElementCount)
+    throw std::runtime_error("Initial-state BDF element card count/type does not match the loaded mesh dimension.");
 }
 
 inline void ApplyInitialStateSidecar(Mesh& mesh,
@@ -122,10 +123,10 @@ inline void ApplyInitialStateSidecar(Mesh& mesh,
   if (!fields.is_object() || fields.size() != 1 || !fields.contains("pl_strain") ||
       !fields.at("pl_strain").is_object())
     fail("Initial-state sidecar v1 supports only the pl_strain element field.");
-  if (mesh.getDim() != 3 || mesh.getElemCount() <= 0)
-    fail("Initial-state sidecar requires a non-empty 3D Tet4 BDF mesh.");
+  if ((mesh.getDim() != 2 && mesh.getDim() != 3) || mesh.getElemCount() <= 0)
+    fail("Initial-state sidecar requires a non-empty 2D QUAD4 or 3D Tet4 BDF mesh.");
   try {
-    ValidateInitialStateTet4BdfCards(actualMesh, static_cast<std::size_t>(mesh.getElemCount()));
+    ValidateInitialStateTet4BdfCards(actualMesh, static_cast<std::size_t>(mesh.getElemCount()), mesh.getDim());
   } catch (const std::exception& error) {
     fail(error.what());
   }
@@ -139,16 +140,29 @@ inline void ApplyInitialStateSidecar(Mesh& mesh,
         !std::isfinite(node->getPos(2)) || !nodeIds.insert(node->getId()).second)
       fail("Sidecar BDF requires unique positive 8-column node IDs and finite coordinates.");
   }
+  if (mesh.getDim() == 2) {
+    double minX = std::numeric_limits<double>::infinity(), minY = minX;
+    double maxX = -minX, maxY = -minX;
+    for (int i = 0; i < mesh.getNodeCount(); ++i) {
+      const Node* node = mesh.getNode(i);
+      minX = std::min(minX, node->getPos(0)); maxX = std::max(maxX, node->getPos(0));
+      minY = std::min(minY, node->getPos(1)); maxY = std::max(maxY, node->getPos(1));
+    }
+    const double tolerance = 1e-10 * std::max(1.0, std::hypot(maxX-minX, maxY-minY));
+    for (int i = 0; i < mesh.getNodeCount(); ++i)
+      if (std::abs(mesh.getNode(i)->getPos(2)) > tolerance)
+        fail("Initial-state QUAD4 BDF must remain in global XY; no projection is applied.");
+  }
   for (int i = 0; i < mesh.getElemCount(); ++i) {
     Element* element = mesh.getElem(i);
     if (element == nullptr || element->getNodeCount() != 4 || element->getId() <= 0 ||
         element->getId() > 99999999 || !elementsById.emplace(element->getId(), element).second)
-      fail("Sidecar BDF requires unique positive 8-column EIDs and Tet4 elements only.");
+      fail("Sidecar BDF requires unique positive 8-column EIDs and four-node elements only.");
     std::set<int> localNodeIds;
     for (int local = 0; local < element->getNodeCount(); ++local) {
       const int nodeId = element->getNodeId(local);
       if (nodeIds.find(nodeId) == nodeIds.end() || !localNodeIds.insert(nodeId).second)
-        fail("Sidecar BDF Tet4 connectivity contains an absent or repeated node ID.");
+        fail("Sidecar BDF connectivity contains an absent or repeated node ID.");
     }
   }
 
