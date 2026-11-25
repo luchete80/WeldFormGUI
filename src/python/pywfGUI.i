@@ -43,6 +43,11 @@
 %include "Section.h"
 %include "Condition.h"
 %include "BoundaryCondition.h"
+// Internal C++ ownership is not a Python-settable value. In particular,
+// SWIG's generated member setters would copy vectors of unique_ptr.
+%ignore InitialStateMeshStorage;
+%ignore Mesh::adoptInitialStateStorage;
+%ignore Mesh::getInitialStateStorageOwner;
 %include "Mesh.h"
 %include "Part.h"
 %include "Step.h"

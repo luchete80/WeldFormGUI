@@ -4,6 +4,7 @@
 
 #include "step_dialog.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -393,7 +394,19 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
 }
 
 bool ShowEditStepDialog(bool* p_open, StepDialog *stepdlg, Step *step, bool is3D) {
-  ImGui::SetNextWindowSize(ImVec2(500, 500), ImGuiCond_FirstUseEver);
+  // Keep the editor in the main platform window instead of restoring a
+  // detached viewport whose saved screen coordinates may no longer be valid.
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowViewport(viewport->ID);
+  ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Appearing,
+                          ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(
+      ImVec2(std::min(585.0f, viewport->WorkSize.x * 0.9f),
+             std::min(800.0f, viewport->WorkSize.y * 0.9f)),
+      ImGuiCond_Appearing);
+  ImGui::SetNextWindowSizeConstraints(
+      ImVec2(0.0f, 0.0f),
+      ImVec2(viewport->WorkSize.x * 0.95f, viewport->WorkSize.y * 0.95f));
   stepdlg->Draw("Step", p_open, step, is3D);
   return stepdlg->m_saved;
 }
