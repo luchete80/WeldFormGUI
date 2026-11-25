@@ -81,6 +81,12 @@ std::vector<double> BuildGMTRates(const MaterialDialog &dialog) {
   return {lo, mid, hi};
 }
 
+std::vector<double> BuildHenselSpittel1Rates(const MaterialDialog &dialog) {
+  const double lo = std::max(RangeMin(dialog.m_strain_rate_range_min, dialog.m_strain_rate_range_max), 1.0e-8);
+  const double hi = std::max(RangeMax(dialog.m_strain_rate_range_min, dialog.m_strain_rate_range_max), lo);
+  return {lo, std::sqrt(lo) * std::sqrt(hi), hi};
+}
+
 std::vector<std::string> MakeRateLabels(const std::vector<double> &rates) {
   std::vector<std::string> labels;
   labels.reserve(rates.size());
@@ -476,7 +482,8 @@ void DrawFamilyPlot(const char *plot_id, const char *x_label, const char *y_labe
     ImPlot::SetupLegend(ImPlotLocation_NorthEast, ImPlotLegendFlags_Outside);
     ImPlot::SetupAxes(x_label, y_label);
     ImPlot::SetupAxisLimits(ImAxis_X1, x_values.front(), x_values.back(), ImGuiCond_Once);
-    ImPlot::SetupAxisLimits(ImAxis_Y1, 0.0, SafePlotMax(y_max) * 1.05, ImGuiCond_Once);
+    const double finite_y_max = std::min(SafePlotMax(y_max), std::numeric_limits<double>::max() / 2.0);
+    ImPlot::SetupAxisLimits(ImAxis_Y1, 0.0, finite_y_max * 1.05, ImGuiCond_Once);
 
     for (size_t i = 0; i < family_curves.size(); ++i) {
       ImPlot::PlotLine(labels[i].c_str(), x_values.data(), family_curves[i].data(),
@@ -746,6 +753,67 @@ void DrawGMTPlots(const MaterialDialog &dialog) {
                  temp_family_curves, temp_family_labels, temp_y_max, fit_temp_next);
 }
 
+bool BuildHenselSpittel1PreviewMaterial(const MaterialDialog &dialog, Material_ &preview) {
+  const double emin = ClampNonNegative(RangeMin(dialog.m_strain_range_min, dialog.m_strain_range_max));
+  const double emax = RangeMax(dialog.m_strain_range_min, dialog.m_strain_range_max);
+  const double rmin = std::max(RangeMin(dialog.m_strain_rate_range_min, dialog.m_strain_rate_range_max), 1.0e-8);
+  const double rmax = std::max(ClampPositive(RangeMax(dialog.m_strain_rate_range_min, dialog.m_strain_rate_range_max), rmin), rmin);
+  const double tmin = RangeMin(dialog.m_temperature_range_min, dialog.m_temperature_range_max);
+  const double tmax = RangeMax(dialog.m_temperature_range_min, dialog.m_temperature_range_max);
+  if (!std::isfinite(dialog.hs_A) || dialog.hs_A <= 0.0 || !std::isfinite(dialog.hs_m1) ||
+      !std::isfinite(dialog.hs_m2) || !std::isfinite(dialog.hs_m3) || !std::isfinite(dialog.hs_m4) ||
+      !std::isfinite(emin) || !std::isfinite(emax) || !std::isfinite(rmin) || !std::isfinite(rmax) ||
+      !std::isfinite(tmin) || !std::isfinite(tmax)) return false;
+  preview.Init_HenselSpittel1(Elastic_(dialog.m_elastic_const, dialog.m_poisson_const),
+      dialog.hs_A, dialog.hs_m1, dialog.hs_m2, dialog.hs_m3, dialog.hs_m4,
+      emin, emax, rmin, rmax, tmin, tmax);
+  return true;
+}
+
+void DrawHenselSpittel1Plots(const MaterialDialog &dialog) {
+  static bool fit_strain = true;
+  static bool fit_temp = true;
+  Material_ preview;
+  if (!BuildHenselSpittel1PreviewMaterial(dialog, preview)) {
+    ImGui::TextDisabled("Enter finite Hensel-Spittel coefficients and calibration ranges to plot.");
+    return;
+  }
+  // Calibration defaults can span +/-1e10. Keep plots bounded while retaining
+  // ordinary user ranges and the actual calibration bounds in the model.
+  const double elo = std::max(preview.e_min, 1.0e-8);
+  const double ehi = std::min(preview.e_max, elo <= 1.0 ? 1.0 : elo + std::max(1.0e-6, std::min(1.0, std::abs(elo) * 0.01)));
+  const double tspan = preview.T_max - preview.T_min;
+  double tlo = preview.T_min, thi = preview.T_max;
+  if (!std::isfinite(tspan) || tspan > 2000.0) {
+    const double anchor = ClampMaterialValue(0.0, preview.T_min, preview.T_max);
+    tlo = std::max(preview.T_min, anchor - 1000.0);
+    thi = std::min(preview.T_max, tlo + 2000.0);
+    if (!(thi > tlo)) { tlo = std::max(preview.T_min, preview.T_max - 2000.0); thi = preview.T_max; }
+  }
+  const double plot_e = ClampMaterialValue(dialog.m_plot_strain, elo, ehi);
+  const double plot_t = ClampMaterialValue(dialog.m_plot_temperature, tlo, thi);
+  const auto rates = BuildHenselSpittel1Rates(dialog);
+  const auto labels = MakeRateLabels(rates);
+  const auto strains = BuildAxisRange(elo, ehi);
+  std::vector<std::vector<double>> curves;
+  double ymax = 0.0;
+  BuildFamilyCurves(strains, rates, [&preview, plot_t](double e, double r) {
+    return CalcHenselSpittel1YieldStress(e, r, plot_t, &preview);
+  }, curves, ymax);
+  ImGui::Text("Exact Hensel-Spittel 1: σ = A exp(m1 T) ε^m2 ε̇^m3 exp(m4/ε)");
+  ImGui::Text("Stress-strain curves at T = %.4g", plot_t);
+  DrawPlotToolbar("Reset Zoom##hs1_strain", fit_strain);
+  DrawFamilyPlot("##HenselSpittel1Curve", "Equivalent plastic strain", "Stress", strains, curves, labels, ymax, fit_strain);
+  const auto temps = BuildAxisRange(tlo, thi);
+  curves.clear(); ymax = 0.0;
+  BuildFamilyCurves(temps, rates, [&preview, plot_e](double t, double r) {
+    return CalcHenselSpittel1YieldStress(plot_e, r, t, &preview);
+  }, curves, ymax);
+  ImGui::Text("Stress-temperature curves at strain = %.4g", plot_e);
+  DrawPlotToolbar("Reset Zoom##hs1_temp", fit_temp);
+  DrawFamilyPlot("##HenselSpittel1TempCurve", "Temperature", "Stress", temps, curves, labels, ymax, fit_temp);
+}
+
 bool BuildTabulatedPreviewMaterial(const MaterialDialog &dialog, Material_ &preview_material) {
   if (dialog.m_tabulated_strain_grid.empty() || dialog.m_tabulated_rate_grid.empty() ||
       dialog.m_tabulated_temperature_grid.empty() || dialog.m_tabulated_stress_values.empty()) {
@@ -852,6 +920,7 @@ void MaterialDialog::InitFromMaterial(Material_* mat) {
     gmt_m2 = 0.0;
     gmt_I1 = 0.0;
     gmt_I2 = 0.0;
+    hs_A = 1.0; hs_m1 = hs_m2 = hs_m3 = hs_m4 = 0.0;
     m_k_T = 0.0;
     m_cp_T = 0.0;
     m_yield_stress0 = 190.0E6;
@@ -872,6 +941,7 @@ void MaterialDialog::InitFromMaterial(Material_* mat) {
     m_tabulated_stress_values.clear();
     m_tabulated_rows.clear();
     m_tabulated_rows_dirty = false;
+    m_hs_validation_error.clear();
     return;
   }
 
@@ -917,6 +987,7 @@ void MaterialDialog::InitFromMaterial(Material_* mat) {
   gmt_m2 = mat->m2;
   gmt_I1 = mat->I1;
   gmt_I2 = mat->I2;
+  hs_A = mat->hs_A; hs_m1 = mat->hs_m1; hs_m2 = mat->hs_m2; hs_m3 = mat->hs_m3; hs_m4 = mat->hs_m4;
   std::snprintf(m_tabulated_csv_path.data(), m_tabulated_csv_path.size(), "%s", mat->tableCsvPath.c_str());
   m_tabulated_csv_error.clear();
   m_tabulated_export_csv_reference = mat->tabulated_export_csv_reference;
@@ -971,6 +1042,16 @@ void MaterialDialog::InitFromMaterial(Material_* mat) {
         }
         break;
 
+      case HENSEL_SPITTEL_1:
+        if (m_pl_const.size() >= 5) {
+          hs_A = m_pl_const[0]; hs_m1 = m_pl_const[1]; hs_m2 = m_pl_const[2];
+          hs_m3 = m_pl_const[3]; hs_m4 = m_pl_const[4];
+        }
+        // Preserve the exact calibration values, including equal bounds.
+        m_strain_rate_range_min = mat->er_min; m_strain_rate_range_max = mat->er_max;
+        m_temperature_range_min = mat->T_min; m_temperature_range_max = mat->T_max;
+        break;
+
       case TABULATED:
         break;
 
@@ -1012,7 +1093,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     ImGui::TextDisabled("Thermal coupling disabled in model: cp/k are hidden.");
   }
 
-  const char* items[] = { "None", "Bilinear", "Hollomon", "Johnson Cook", "GMT", "Sinh", "Tabulated" };
+  const char* items[] = { "None", "Bilinear", "Hollomon", "Johnson Cook", "GMT", "Sinh", "Tabulated", "Hensel-Spittel 1" };
 
   ImGui::SetNextItemOpen(true, ImGuiCond_Once);
   if (ImGui::CollapsingHeader("Plastic")) {
@@ -1059,6 +1140,24 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       ImGui::InputDouble("Temperature Max", &m_temperature_range_max, 0.0f, 1.0f, "%.4e");
       ImGui::Spacing();
       DrawGMTPlots(*this);
+    }
+
+    if (item_current == HENSEL_SPITTEL_1) {
+      ImGui::InputDouble("A (stress units)", &hs_A, 0.0, 1.0, "%.6e");
+      ImGui::InputDouble("m1", &hs_m1, 0.0, 1.0, "%.6e");
+      ImGui::InputDouble("m2", &hs_m2, 0.0, 1.0, "%.6e");
+      ImGui::InputDouble("m3", &hs_m3, 0.0, 1.0, "%.6e");
+      ImGui::InputDouble("m4", &hs_m4, 0.0, 1.0, "%.6e");
+      ImGui::TextWrapped("σ = A exp(m1 T) ε^m2 ε̇^m3 exp(m4/ε); T uses calibration units; ε and ε̇ use floors of 1e-8.");
+      ImGui::InputDouble("Strain Rate Min", &m_strain_rate_range_min, 0.0, 1.0, "%.4e");
+      ImGui::InputDouble("Strain Rate Max", &m_strain_rate_range_max, 0.0, 1.0, "%.4e");
+      ImGui::InputDouble("Temperature Min", &m_temperature_range_min, 0.0, 1.0, "%.4e");
+      ImGui::InputDouble("Temperature Max", &m_temperature_range_max, 0.0, 1.0, "%.4e");
+      ImGui::InputDouble("Plot Temperature", &m_plot_temperature, 0.0, 1.0, "%.4e");
+      ImGui::InputDouble("Plot Strain", &m_plot_strain, 0.0, 1.0, "%.4e");
+      DrawHenselSpittel1Plots(*this);
+      if (!m_hs_validation_error.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", m_hs_validation_error.c_str());
     }
 
     if (item_current == TABULATED) {
@@ -1207,7 +1306,17 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
 
   if (ImGui::Button("Ok")) {
     m_selected_model = item_current;
-    if (m_selected_model == TABULATED &&
+    const auto finite_ordered = [](double lo, double hi) { return std::isfinite(lo) && std::isfinite(hi) && lo <= hi; };
+    const double hs_emin = std::max(m_strain_range_min, 1.0e-8);
+    const double hs_rmin = std::max(m_strain_rate_range_min, 1.0e-8);
+    if (m_selected_model == HENSEL_SPITTEL_1 &&
+        (!(std::isfinite(hs_A) && hs_A > 0.0 && std::isfinite(hs_m1) && std::isfinite(hs_m2) && std::isfinite(hs_m3) && std::isfinite(hs_m4)) ||
+         !finite_ordered(m_strain_range_min, m_strain_range_max) || !finite_ordered(m_strain_rate_range_min, m_strain_rate_range_max) ||
+         hs_emin > m_strain_range_max || hs_rmin > m_strain_rate_range_max ||
+         !finite_ordered(m_temperature_range_min, m_temperature_range_max) || m_strain_range_max < 0.0 || m_strain_rate_range_max < 0.0)) {
+      m_hs_validation_error = "Hensel-Spittel 1 requires finite coefficients, A > 0, and finite ordered bounds with nonnegative strain/rate maxima.";
+      create_material = false;
+    } else if (m_selected_model == TABULATED &&
         m_tabulated_export_csv_reference &&
         std::string(m_tabulated_csv_path.data()).empty()) {
       m_tabulated_csv_error = "CSV export mode requires a valid CSV path.";
@@ -1216,6 +1325,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       create_material = false;
     } else {
       create_material = true;
+      m_hs_validation_error.clear();
       *p_open = false;
     }
 
@@ -1277,6 +1387,20 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
                           mat->e_min, mat->e_max,
                           m_strain_rate_range_min, m_strain_rate_range_max,
                           m_temperature_range_min, m_temperature_range_max);
+            break;
+
+          case HENSEL_SPITTEL_1:
+            mat->e_min = hs_emin;
+            mat->e_max = m_strain_range_max;
+            mat->strRange = {mat->e_min, mat->e_max};
+            mat->er_min = hs_rmin;
+            mat->er_max = m_strain_rate_range_max;
+            mat->T_min = m_temperature_range_min;
+            mat->T_max = m_temperature_range_max;
+            mat->tabulated_enabled = false;
+            m_pl = new HenselSpittel1(hs_A, hs_m1, hs_m2, hs_m3, hs_m4);
+            mat->Init_HenselSpittel1(mat->Elastic(), hs_A, hs_m1, hs_m2, hs_m3, hs_m4,
+                mat->e_min, mat->e_max, mat->er_min, mat->er_max, mat->T_min, mat->T_max);
             break;
 
           case TABULATED:
@@ -1358,6 +1482,14 @@ Material_ ShowCreateMaterialDialog(bool* p_open, MaterialDialog *matdlg, bool *c
       ret.tabulatedTemperatureGrid = matdlg->m_tabulated_temperature_grid;
       ret.tabulatedStressValues = matdlg->m_tabulated_stress_values;
       ret.tabulated_enabled = !ret.tabulatedStrainGrid.empty();
+      if (matdlg->m_selected_model == HENSEL_SPITTEL_1) {
+        const double emin = std::max(matdlg->m_strain_range_min, 1.0e-8);
+        const double ermin = std::max(matdlg->m_strain_rate_range_min, 1.0e-8);
+        ret.Init_HenselSpittel1(el, matdlg->hs_A, matdlg->hs_m1, matdlg->hs_m2, matdlg->hs_m3, matdlg->hs_m4,
+            emin, matdlg->m_strain_range_max, ermin, matdlg->m_strain_rate_range_max,
+            matdlg->m_temperature_range_min, matdlg->m_temperature_range_max);
+        ret.tabulated_enabled = false;
+      }
       if (matdlg->m_pl != nullptr) {
         ret.m_plastic = matdlg->m_pl->clone();
         ret.m_isplastic = true;

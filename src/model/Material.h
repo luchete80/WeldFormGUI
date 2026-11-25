@@ -11,11 +11,13 @@
 #define _GMT_         	4
 #define NORTON_HOFF     5
 #define TABULATED       6
+#define HENSEL_SPITTEL_1 7
 
 #include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <limits>
 class Elastic_{
 	private:
 	double E_m = 0.0, nu_m = 0.0;	//Poisson and young
@@ -207,6 +209,15 @@ class Material_{
     T_min = T_min_;
     T_max = T_max_;
     strRange = {e_min_, e_max_};
+  }
+
+  double hs_A = 0.0, hs_m1 = 0.0, hs_m2 = 0.0, hs_m3 = 0.0, hs_m4 = 0.0;
+  void Init_HenselSpittel1(const Elastic_ &el, double A_, double m1_, double m2_, double m3_, double m4_,
+      double emin=1.0e-8, double emax=1.0e10, double ermin=1.0e-8, double ermax=1.0e10,
+      double Tmin=-1.0e10, double Tmax=1.0e10) {
+    elastic_m=el; Material_model=HENSEL_SPITTEL_1; hs_A=A_; hs_m1=m1_; hs_m2=m2_; hs_m3=m3_; hs_m4=m4_;
+    e_min=emin; e_max=emax; er_min=ermin; er_max=ermax; T_min=Tmin; T_max=Tmax;
+    strRange={emin,emax}; yieldStress0=A_; sy0=A_; tabulated_enabled=false; tabulated_export_csv_reference=false;
   }
   
 	
@@ -454,6 +465,32 @@ inline double CalcGMTTangentModulus(const double &plstrain, const double &strain
          std::exp((mat->I1 * T + mat->I2) / e);
 }
 
+inline double CalcHenselSpittel1YieldStress(const double &strain, const double &strain_rate,
+                                            const double &temp, Material_ *mat) {
+  if (mat == nullptr || !std::isfinite(mat->hs_A) || mat->hs_A <= 0.0) return 0.0;
+  const double ep = std::max(ClampMaterialValue(strain, mat->e_min, mat->e_max), 1.0e-8);
+  const double rate = std::max(ClampMaterialValue(strain_rate, mat->er_min, mat->er_max), 1.0e-8);
+  const double T = ClampMaterialValue(temp, mat->T_min, mat->T_max);
+  const double log_sy = std::log(mat->hs_A) + mat->hs_m1*T + mat->hs_m2*std::log(ep) + mat->hs_m4/ep + mat->hs_m3*std::log(rate);
+  if (log_sy >= std::log(std::numeric_limits<double>::max())) return std::numeric_limits<double>::max();
+  if (log_sy <= std::log(std::numeric_limits<double>::min())) return std::numeric_limits<double>::min();
+  const double sy=std::exp(log_sy);
+  return std::isfinite(sy) && sy>0.0 ? sy : std::numeric_limits<double>::max();
+}
+inline double CalcHenselSpittel1TangentModulus(const double &strain, const double &strain_rate,
+                                               const double &temp, Material_ *mat) {
+  if (strain < mat->e_min || strain > mat->e_max || strain < 1.0e-8) return 0.0;
+  const double ep = std::max(ClampMaterialValue(strain, mat->e_min, mat->e_max), 1.0e-8);
+  const double sy = CalcHenselSpittel1YieldStress(ep, strain_rate, temp, mat);
+  if (sy == std::numeric_limits<double>::max() || sy == std::numeric_limits<double>::min()) return 0.0;
+  const double factor = mat->hs_m2/ep - mat->hs_m4/(ep*ep);
+  if (factor == 0.0) return 0.0;
+  if (!std::isfinite(factor) || std::fabs(factor)>std::numeric_limits<double>::max()/sy)
+    return factor < 0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max();
+  const double tangent = sy*factor;
+  return std::isfinite(tangent) ? tangent : (tangent < 0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max());
+}
+
 class Tabulated:
 public Plastic_{
   public:
@@ -466,6 +503,16 @@ public Plastic_{
     std::vector<double> getPlasticConstants() const override {
       return {};
     }
+};
+
+class HenselSpittel1: public Plastic_ {
+public:
+  double hs_A = 0.0, hs_m1 = 0.0, hs_m2 = 0.0, hs_m3 = 0.0, hs_m4 = 0.0;
+  HenselSpittel1() { Material_model = HENSEL_SPITTEL_1; }
+  HenselSpittel1(double A_, double m1_, double m2_, double m3_, double m4_)
+      : hs_A(A_), hs_m1(m1_), hs_m2(m2_), hs_m3(m3_), hs_m4(m4_) { Material_model = HENSEL_SPITTEL_1; }
+  Plastic_* clone() const override { return new HenselSpittel1(*this); }
+  std::vector<double> getPlasticConstants() const override { return {hs_A, hs_m1, hs_m2, hs_m3, hs_m4}; }
 };
 
 

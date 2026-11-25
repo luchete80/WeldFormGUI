@@ -11,6 +11,7 @@
 #include "Element.h"
 #include "StrictJson.h"
 #include "InitialStateSidecar.h"
+#include "HenselSpittelJson.h"
 
 #include <algorithm>
 #include <cctype>
@@ -341,22 +342,36 @@ void readMaterials(const json& root, Model* model)
     material->cp_T = mat.value("thermalHeatCap", material->cp_T);
     material->exp_T = mat.value("thermalExp", material->exp_T);
 
-    if (mat.contains("strRange") && mat["strRange"].is_array() && mat["strRange"].size() >= 2) {
+    const bool isHsMaterial = mat.value("type", std::string()) == "HenselSpittel1";
+    if (!isHsMaterial && mat.contains("strRange") && mat["strRange"].is_array() && mat["strRange"].size() >= 2) {
       material->strRange = {mat["strRange"][0].get<double>(), mat["strRange"][1].get<double>()};
       material->e_min = material->strRange[0];
       material->e_max = material->strRange[1];
     }
-    if (mat.contains("strdotRange") && mat["strdotRange"].is_array() && mat["strdotRange"].size() >= 2) {
+    if (!isHsMaterial && mat.contains("strdotRange") && mat["strdotRange"].is_array() && mat["strdotRange"].size() >= 2) {
       material->er_min = mat["strdotRange"][0].get<double>();
       material->er_max = mat["strdotRange"][1].get<double>();
     }
-    if (mat.contains("tempRange") && mat["tempRange"].is_array() && mat["tempRange"].size() >= 2) {
+    if (!isHsMaterial && mat.contains("tempRange") && mat["tempRange"].is_array() && mat["tempRange"].size() >= 2) {
       material->T_min = mat["tempRange"][0].get<double>();
       material->T_max = mat["tempRange"][1].get<double>();
     }
 
     const std::string type = mat.value("type", std::string("Elastic"));
-    if (type == "Hollomon" && mat.contains("const") && mat["const"].is_array() && mat["const"].size() >= 2) {
+    if (type == "HenselSpittel1") try {
+      if (!mat.contains("const") || !mat["const"].is_array() || mat["const"].size()!=5) throw std::runtime_error("HenselSpittel1 requires exactly five constants [A,m1,m2,m3,m4]");
+      const auto c=mat["const"].get<std::vector<double>>();
+      for(double v:c) if(!std::isfinite(v)) throw std::runtime_error("HenselSpittel1 constants must be finite");
+      if(c[0]<=0.0) throw std::runtime_error("HenselSpittel1 A must be positive");
+      std::string rangeError; std::pair<double,double> er,rr,tr;
+      if(!hsjson::readPair(mat,"strRange",1e-8,1e10,true,er,rangeError)||!hsjson::readPair(mat,"strdotRange",1e-8,1e10,true,rr,rangeError)||!hsjson::readPair(mat,"tempRange",-1e10,1e10,false,tr,rangeError)) throw std::runtime_error(rangeError);
+      material->Init_HenselSpittel1(elastic,c[0],c[1],c[2],c[3],c[4],er.first,er.second,rr.first,rr.second,tr.first,tr.second);
+      material->m_plastic=new HenselSpittel1(c[0],c[1],c[2],c[3],c[4]); material->m_isplastic=true;
+    } catch (const std::exception& error) {
+      std::cerr << "[InputReader] Invalid HenselSpittel1 material: " << error.what() << std::endl;
+      delete material;
+      throw;
+    } else if (type == "Hollomon" && mat.contains("const") && mat["const"].is_array() && mat["const"].size() >= 2) {
       const double K = mat["const"][0].get<double>();
       const double n = mat["const"][1].get<double>();
       material->InitHollomon(elastic, material->yieldStress0, K, n);
@@ -983,7 +998,8 @@ bool InputReader::readFromFile(const std::string& fname)
   readSymmetryPlanes(root, m_model);
   readContact(root, m_model);
   readMeshing(root, m_model);
-  readMaterials(root, m_model);
+  try { readMaterials(root, m_model); }
+  catch (const std::exception& e) { std::cerr << "[InputReader] ERROR: malformed material data: " << e.what() << std::endl; return false; }
 
   int fallback_id = 0;
   if (root.contains("DomainBlocks") && root["DomainBlocks"].is_array()) {

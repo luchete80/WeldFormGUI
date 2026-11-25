@@ -12,6 +12,7 @@
 #include "BoundaryCondition.h"
 #include "InitialCondition.h"
 #include "Step.h"
+#include "HenselSpittelJson.h"
 
 #include <algorithm>
 #include <iostream>
@@ -220,16 +221,17 @@ bool ModelReader::readFromFile(const std::string& fname) {
         Material_* material = new Material_(elastic);
         material->setDensityConstant(rho);
         material->yieldStress0 = mat.value("yieldStress0", material->yieldStress0);
-        if (mat.contains("strRange") && mat["strRange"].is_array() && mat["strRange"].size() >= 2) {
+        const bool isHsMaterial = mat.value("type", std::string()) == "HenselSpittel1";
+        if (!isHsMaterial && mat.contains("strRange") && mat["strRange"].is_array() && mat["strRange"].size() >= 2) {
             material->strRange = {mat["strRange"][0].get<double>(), mat["strRange"][1].get<double>()};
             material->e_min = material->strRange[0];
             material->e_max = material->strRange[1];
         }
-        if (mat.contains("strdotRange") && mat["strdotRange"].is_array() && mat["strdotRange"].size() >= 2) {
+        if (!isHsMaterial && mat.contains("strdotRange") && mat["strdotRange"].is_array() && mat["strdotRange"].size() >= 2) {
             material->er_min = mat["strdotRange"][0].get<double>();
             material->er_max = mat["strdotRange"][1].get<double>();
         }
-        if (mat.contains("tempRange") && mat["tempRange"].is_array() && mat["tempRange"].size() >= 2) {
+        if (!isHsMaterial && mat.contains("tempRange") && mat["tempRange"].is_array() && mat["tempRange"].size() >= 2) {
             material->T_min = mat["tempRange"][0].get<double>();
             material->T_max = mat["tempRange"][1].get<double>();
         }
@@ -288,6 +290,22 @@ bool ModelReader::readFromFile(const std::string& fname) {
                                        material->er_min, material->er_max,
                                        material->T_min, material->T_max);
                     cout << "    GMT(n1=" << n1 << ", n2=" << n2 << ", C1=" << C1 << ", C2=" << C2 << ")" << endl;
+                }
+
+                if (type == "HenselSpittel1") try {
+                    if (!mat.contains("const") || !mat["const"].is_array() || mat["const"].size() != 5)
+                        throw std::runtime_error("HenselSpittel1 requires exactly five constants [A,m1,m2,m3,m4]");
+                    const auto c = mat["const"].get<std::vector<double>>();
+                    for (double v : c) if (!std::isfinite(v)) throw std::runtime_error("HenselSpittel1 constants must be finite");
+                    if (c[0] <= 0.0) throw std::runtime_error("HenselSpittel1 A must be positive");
+                    std::string rangeError; std::pair<double,double> er,rr,tr;
+                    if(!hsjson::readPair(mat,"strRange",1e-8,1e10,true,er,rangeError)||!hsjson::readPair(mat,"strdotRange",1e-8,1e10,true,rr,rangeError)||!hsjson::readPair(mat,"tempRange",-1e10,1e10,false,tr,rangeError)) throw std::runtime_error(rangeError);
+                    material->Init_HenselSpittel1(elastic,c[0],c[1],c[2],c[3],c[4],er.first,er.second,rr.first,rr.second,tr.first,tr.second);
+                    plRule=new HenselSpittel1(c[0],c[1],c[2],c[3],c[4]);
+                } catch (const std::exception& error) {
+                    cerr << "[ModelReader] Invalid HenselSpittel1 material: " << error.what() << endl;
+                    delete material;
+                    return false;
                 }
 
                 if (type == "Tabulated" && mat.contains("flowStressTable")) {

@@ -166,7 +166,9 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
   ImGui::Checkbox("Fixed TS", &m_fixedTS);
   ImGui::Checkbox("AxiSymm Vol", &m_axiSymmVol);
   ImGui::InputDouble("Sim Time", &m_simTime, 0.0, 1.0, "%.4f");
-  ImGui::InputDouble("Out Time", &m_outTime, 0.0, 1.0, "%.4f");
+  ImGui::InputDouble("Out Time", &m_outTime, 0.0, 0.0, "%.9g");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Output interval in simulation time units (e.g. 1e-4). Click Ok to apply, then save or export.");
   if (!isImplicit) {
     ImGui::InputDouble("Artif Visc Alpha", &m_artifViscAlpha, 0.0, 1.0, "%.3f");
     ImGui::InputDouble("Artif Visc Beta", &m_artifViscBeta, 0.0, 1.0, "%.3f");

@@ -8,6 +8,9 @@
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include "io/HenselSpittelJson.h"
+#include <cmath>
+#include <utility>
 
 using json = nlohmann::json;
 
@@ -36,6 +39,11 @@ public:
         for (auto& m : materials) {
             json jm;
             jm["density"] = m->getDensityConstant();
+            if (m->Material_model == HENSEL_SPITTEL_1 && m->isPlastic() && m->getPlastic()) {
+                jm["plastic_model"] = HENSEL_SPITTEL_1;
+                jm["plastic_constants"] = std::vector<double>{m->hs_A,m->hs_m1,m->hs_m2,m->hs_m3,m->hs_m4};
+                jm["strRange"] = {m->e_min,m->e_max}; jm["strdotRange"] = {m->er_min,m->er_max}; jm["tempRange"] = {m->T_min,m->T_max};
+            }
 
             if (m->isPlastic() && m->getPlastic()) {
                 jm["plastic_model"] = m->getPlastic()->getType();
@@ -73,10 +81,19 @@ public:
             if (model != 0) {
                 Plastic_* p = nullptr;
                 std::vector<double> c;
+                try {
                 if (jm.contains("plastic_constants"))
-                    c = jm["plastic_constants"].get<std::vector<double>>();
+                    { if (!jm["plastic_constants"].is_array()) { delete m; return false; } c = jm["plastic_constants"].get<std::vector<double>>(); }
 
                 switch (model) {
+                    case HENSEL_SPITTEL_1:
+                        if (c.size()!=5) { delete m; return false; }
+                        for(double v:c) if(!std::isfinite(v)) { delete m; return false; }
+                        if(c[0]<=0) { delete m; return false; }
+                        { std::string error; std::pair<double,double> a,b,t;
+                          if(!hsjson::readPair(jm,"strRange",1e-8,1e10,true,a,error)||!hsjson::readPair(jm,"strdotRange",1e-8,1e10,true,b,error)||!hsjson::readPair(jm,"tempRange",-1e10,1e10,false,t,error)){delete m;return false;}
+                          m->Init_HenselSpittel1(m->Elastic(),c[0],c[1],c[2],c[3],c[4],a.first,a.second,b.first,b.second,t.first,t.second); }
+                        p = new HenselSpittel1(c[0],c[1],c[2],c[3],c[4]); break;
                     case BILINEAR:
                         if (c.size() >= 2) p = new Bilinear(c[0], c[1]);
                         break;
@@ -95,9 +112,9 @@ public:
                     m->m_plastic = p;
                     m->m_isplastic = true;
                 }
+                } catch (...) { delete m; return false; }
             }
             materials.push_back(m);
-          delete m;
         }
         return true;
     }

@@ -54,6 +54,8 @@ public Dialog{
   double jc_B, jc_n, jc_C, jc_eps0, jc_m, jc_Tm, jc_Tt;
   double gmt_C1, gmt_C2;
   double gmt_n1, gmt_n2, gmt_m1, gmt_m2, gmt_I1, gmt_I2;
+  double hs_A = 1.0, hs_m1 = 0.0, hs_m2 = 0.0, hs_m3 = 0.0, hs_m4 = 0.0;
+  std::string m_hs_validation_error;
   std::array<char, 512> m_tabulated_csv_path = {};
   std::string m_tabulated_csv_error;
   bool m_tabulated_export_csv_reference = false;

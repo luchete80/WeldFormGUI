@@ -510,12 +510,14 @@ std::vector<double> defaultStrainRange(const Material_ *mat) {
 std::vector<double> defaultStrainRateRange(const Material_ *mat) {
   if (mat == nullptr)
     return {0.0, 1.0e10};
+  if (mat->Material_model == HENSEL_SPITTEL_1) return {mat->er_min,mat->er_max};
   return {mat->er_min, mat->er_max > mat->er_min ? mat->er_max : 1.0e10};
 }
 
 std::vector<double> defaultTemperatureRange(const Material_ *mat) {
   if (mat == nullptr)
     return {0.0, 1.0e10};
+  if (mat->Material_model == HENSEL_SPITTEL_1) return {mat->T_min,mat->T_max};
   return {mat->T_min, mat->T_max > mat->T_min ? mat->T_max : 1.0e10};
 }
 
@@ -532,6 +534,8 @@ std::vector<double> buildEnginePlasticConstants(const Material_ *mat) {
       return {mat->B, mat->n, mat->C, mat->eps_0, mat->m, mat->T_m, mat->T_t};
     case _GMT_:
       return {mat->n1, mat->n2, mat->C1, mat->C2, mat->m1, mat->m2, mat->I1, mat->I2};
+    case HENSEL_SPITTEL_1:
+      return {mat->hs_A, mat->hs_m1, mat->hs_m2, mat->hs_m3, mat->hs_m4};
     case NORTON_HOFF:
       return {mat->K_nh, mat->m_nh};
     default:
@@ -555,6 +559,8 @@ std::string buildEngineMaterialType(const Material_ *mat) {
       return "JohnsonCook";
     case _GMT_:
       return "GMT";
+    case HENSEL_SPITTEL_1:
+      return "HenselSpittel1";
     case NORTON_HOFF:
       return "NortonHoff";
     case TABULATED:

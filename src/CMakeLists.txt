@@ -416,6 +416,9 @@ message (STATUS "VTK Version: ${VTK_VERSION}")
 message ("VTK LIBS:" ${VTK_LIBRARIES})
 
 if(WFG_BUILD_CONTACT_IO_TESTS)
+  add_executable(hensel_spittel_material_io_tests io/tests/HenselSpittelMaterialIOTests.cpp)
+  target_link_libraries(hensel_spittel_material_io_tests PRIVATE io)
+  add_test(NAME hensel_spittel_material_io COMMAND hensel_spittel_material_io_tests)
   add_executable(contact_activation_ramp_io_tests
     io/tests/ContactActivationRampIOTests.cpp
   )

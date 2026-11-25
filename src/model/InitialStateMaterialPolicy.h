@@ -72,11 +72,16 @@ inline std::string InitialStateMaterialFingerprint(const Material_* material) {
       case _GMT_:
       case NORTON_HOFF:
       case TABULATED:
+      case HENSEL_SPITTEL_1:
         break;
       default:
         return {}; // Unknown serializer parameters cannot be fingerprinted safely.
     }
     AppendInitialStateFingerprintValues(out, plastic->getPlasticConstants());
+    if (plastic->getType() == HENSEL_SPITTEL_1) {
+      const double hsValues[] = {material->hs_A, material->hs_m1, material->hs_m2, material->hs_m3, material->hs_m4};
+      AppendInitialStateFingerprintValues(out, std::vector<double>(hsValues, hsValues + 5));
+    }
   }
   if (material->tabulated_export_csv_reference && !material->tableCsvPath.empty()) {
     std::ifstream csv(material->tableCsvPath, std::ios::binary);

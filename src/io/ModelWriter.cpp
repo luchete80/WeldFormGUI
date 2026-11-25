@@ -569,6 +569,11 @@ bool ModelWriter::writeToFile(std::string fname){
               }
             }
             break;
+          case HENSEL_SPITTEL_1:
+            m_json["Materials"]["type"] = "HenselSpittel1";
+            m_json["Materials"]["strdotRange"] = {m_model.getMaterial(0)->er_min, m_model.getMaterial(0)->er_max};
+            m_json["Materials"]["tempRange"] = {m_model.getMaterial(0)->T_min, m_model.getMaterial(0)->T_max};
+            break;
           default:
             break;
         }//Switch material model
