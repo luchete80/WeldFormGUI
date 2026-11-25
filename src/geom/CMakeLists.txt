@@ -102,12 +102,12 @@ list(GET OCC_VERSION_LIST 2 OCC_PATCH)
 # math(EXPR OCC_VERSION_NUM "${OCC_MAJOR} * 10000 + ${OCC_MINOR} * 100 + ${OCC_PATCH}")
 # #set(OCC_750_VERSION_NUM 70500)
 
- if(OCC_VERSION_NUM GREATER 70500)
-    message(STATUS "Using TKSTEP (OCC > 7.5.0)")
-    target_link_libraries(geom  ${VTK_LIBRARIES} gmsh TKStdL TKDESTEP )
+ if(OCC_VERSION_NUM GREATER_EQUAL 70800)
+    message(STATUS "Using TKDESTEP and TKDEIGES (OCC >= 7.8.0)")
+    target_link_libraries(geom ${VTK_LIBRARIES} gmsh TKStdL TKDESTEP TKDEIGES)
  else()
-    message(STATUS "Using TKDSTEP (OCC <= 7.5.0)")
-    target_link_libraries(geom  ${VTK_LIBRARIES} gmsh TKSTEP)
+    message(STATUS "Using TKSTEP and TKIGES (OCC < 7.8.0)")
+    target_link_libraries(geom ${VTK_LIBRARIES} gmsh TKSTEP TKIGES)
  endif()
 
 # Set destination dir

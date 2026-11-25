@@ -21,9 +21,11 @@
 
 //READ FILE
 #include <STEPControl_Reader.hxx>
+#include <IGESControl_Reader.hxx>
 #include <BRepTools.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <iostream>
 
@@ -84,7 +86,8 @@ gp_Dir makeDirectionOrDefault(double x, double y, double z)
     return gp_Dir(x, y, z);
 }
 
-TopoDS_Shape buildTransferredShape(STEPControl_Reader& reader)
+template <typename Reader>
+TopoDS_Shape buildTransferredShape(Reader& reader)
 {
     const int shapeCount = reader.NbShapes();
     if (shapeCount <= 0) {
@@ -106,6 +109,45 @@ TopoDS_Shape buildTransferredShape(STEPControl_Reader& reader)
     }
 
     return compound;
+}
+
+template <typename Reader>
+TopoDS_Shape readTransferredShape(Reader& reader, const std::string& fname,
+                                  const char* format)
+{
+    if (reader.ReadFile(fname.c_str()) != IFSelect_RetDone) {
+        std::cerr << "Error: no se pudo leer el archivo " << format << " " << fname << std::endl;
+        return TopoDS_Shape();
+    }
+    bool failsonly = false;
+    reader.PrintCheckLoad(failsonly, IFSelect_ItemsByEntity);
+    bool transferred = false;
+    for (int i = 1; i <= reader.NbRootsForTransfer(); ++i) {
+        transferred = reader.TransferOneRoot(i) || transferred;
+    }
+    if (!transferred) {
+        std::cerr << "Error: no se pudo transferir la geometría desde " << format << "." << std::endl;
+        return TopoDS_Shape();
+    }
+    TopoDS_Shape shape = buildTransferredShape(reader);
+    if (shape.IsNull()) {
+        std::cerr << "Error: shape vacía al leer " << format << "." << std::endl;
+    }
+    return shape;
+}
+
+TopoDS_Shape readCadShape(const std::string& fname)
+{
+    const auto dot = fname.find_last_of('.');
+    std::string ext = dot == std::string::npos ? std::string() : fname.substr(dot);
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (ext == ".IGS" || ext == ".IGES") {
+        IGESControl_Reader reader;
+        return readTransferredShape(reader, fname, "IGES");
+    }
+    STEPControl_Reader reader;
+    return readTransferredShape(reader, fname, "STEP");
 }
 
 bool extractFiniteBounds(const TopoDS_Shape& shape,
@@ -781,34 +823,8 @@ bool Geom::hasShape() const {
 }
 
 bool Geom::LoadSTEP(const std::string& fname) {
-    STEPControl_Reader reader;
-    IFSelect_ReturnStatus stat = reader.ReadFile(fname.c_str());
-
-    if (stat != IFSelect_RetDone) {
-        std::cerr << "Error: no se pudo leer el archivo STEP " << fname << std::endl;
-        return false;
-    }
-
-    // Cargar la raíz (puede haber varias, pero tomamos la primera)
-    bool failsonly = false;
-    reader.PrintCheckLoad(failsonly, IFSelect_ItemsByEntity);
-
-    // Transferir la geometría a OpenCascade
-    int nRoots = reader.NbRootsForTransfer();
-    bool ok = false;
-    for (int i = 1; i <= nRoots; i++) {
-        ok = reader.TransferRoot(i) || ok;
-    }
-
-    if (!ok) {
-        std::cerr << "Error: no se pudo transferir la geometría desde STEP." << std::endl;
-        return false;
-    }
-
-    // Obtenemos la shape transferida
-    TopoDS_Shape shape = buildTransferredShape(reader);
+    TopoDS_Shape shape = readCadShape(fname);
     if (shape.IsNull()) {
-        std::cerr << "Error: shape vacía al leer STEP." << std::endl;
         return false;
     }
     
@@ -822,34 +838,8 @@ bool Geom::LoadSTEP(const std::string& fname) {
 }
 
 bool Geom::LoadSTEP(const std::string& fname, double targetOriginX, double targetOriginY, double targetOriginZ) {
-    STEPControl_Reader reader;
-    IFSelect_ReturnStatus stat = reader.ReadFile(fname.c_str());
-
-    if (stat != IFSelect_RetDone) {
-        std::cerr << "Error: no se pudo leer el archivo STEP " << fname << std::endl;
-        return false;
-    }
-
-    // Cargar la raíz (puede haber varias, pero tomamos la primera)
-    bool failsonly = false;
-    reader.PrintCheckLoad(failsonly, IFSelect_ItemsByEntity);
-
-    // Transferir la geometría a OpenCascade
-    int nRoots = reader.NbRootsForTransfer();
-    bool ok = false;
-    for (int i = 1; i <= nRoots; i++) {
-        ok = reader.TransferRoot(i) || ok;
-    }
-
-    if (!ok) {
-        std::cerr << "Error: no se pudo transferir la geometría desde STEP." << std::endl;
-        return false;
-    }
-
-    // Obtenemos la shape transferida
-    TopoDS_Shape shape = buildTransferredShape(reader);
+    TopoDS_Shape shape = readCadShape(fname);
     if (shape.IsNull()) {
-        std::cerr << "Error: shape vacía al leer STEP." << std::endl;
         return false;
     }
 
@@ -884,6 +874,7 @@ bool Geom::LoadSTEP(const std::string& fname, double targetOriginX, double targe
     }
 
     // Guardamos en el miembro
+    delete m_shape;
     m_shape = new TopoDS_Shape(transformedShape);
     m_fileName = fname;
     m_origin.x = targetOriginX;

@@ -432,6 +432,12 @@ if(WFG_BUILD_ANGULAR_MOTION_PROJECT_IO_TESTS)
 endif()
 
 if(WFG_BUILD_GEOMETRY_TESTS)
+  add_executable(geom_cad_import_tests
+    geom/tests/GeomCadImportTests.cpp
+  )
+  target_link_libraries(geom_cad_import_tests PRIVATE geom)
+  add_test(NAME geom_cad_import COMMAND geom_cad_import_tests)
+
   add_executable(approach_to_contact_tests
     geometry/ApproachToContact.cpp
     geometry/tests/ApproachToContactTests.cpp

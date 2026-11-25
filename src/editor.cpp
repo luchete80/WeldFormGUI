@@ -9590,6 +9590,7 @@ void Editor::drawGui() {
         fmt = vtkOCCTReader::Format::STEP;
       } else if (ext == ".IGES" || ext == ".IGS") {
         fmt = vtkOCCTReader::Format::IGES;
+        use_occ_shape_display = true;
       } else {
         std::cerr << "Unsupported geometry format: " << ext << std::endl;
         appendToAppConsole("Unsupported geometry format: " + ext + "\n");
