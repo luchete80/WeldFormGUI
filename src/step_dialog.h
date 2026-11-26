@@ -80,6 +80,14 @@ struct StepDialog {
   bool m_picardSmoothViscosity = false;
   double m_picardStrainRateRegularization = 0.001;
 
+  bool m_johnsonCookDamageEnabled = false;
+  double m_johnsonCookDamageD1 = 0.0, m_johnsonCookDamageD2 = 0.0;
+  double m_johnsonCookDamageD3 = 0.0, m_johnsonCookDamageD4 = 0.0, m_johnsonCookDamageD5 = 0.0;
+  double m_johnsonCookDamageReferenceStrainRate = 1.0;
+  double m_johnsonCookDamageTransitionTemperature = 0.0;
+  double m_johnsonCookDamageMeltingTemperature = 1.0;
+  bool m_showJohnsonCookDamageDialog = false;
+
   void InitFromStep(Step *step);
   void Draw(const char* title, bool* p_open = nullptr, Step* step = nullptr, bool is3D = true);
 };

@@ -690,6 +690,15 @@ bool ModelWriter::writeToFile(std::string fname){
       jstep["implicit"]["picardAndersonRecoveryIterations"] = step->m_picardAndersonRecoveryIterations;
       jstep["implicit"]["picardSmoothViscosity"] = step->m_picardSmoothViscosity;
       jstep["implicit"]["picardStrainRateRegularization"] = step->m_picardStrainRateRegularization;
+      jstep["implicit"]["johnsonCookDamage"] = {
+        {"enabled", step->m_johnsonCookDamageEnabled},
+        {"D1", step->m_johnsonCookDamageD1}, {"D2", step->m_johnsonCookDamageD2},
+        {"D3", step->m_johnsonCookDamageD3}, {"D4", step->m_johnsonCookDamageD4},
+        {"D5", step->m_johnsonCookDamageD5},
+        {"referenceStrainRate", step->m_johnsonCookDamageReferenceStrainRate},
+        {"transitionTemperature", step->m_johnsonCookDamageTransitionTemperature},
+        {"meltingTemperature", step->m_johnsonCookDamageMeltingTemperature}
+      };
       m_json["Steps"].push_back(jstep);
     }
   }

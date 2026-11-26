@@ -785,6 +785,18 @@ bool ModelReader::readFromFile(const std::string& fname) {
                 if (!(step->m_picardAitkenBubbleMaxOmega >= step->m_picardAitkenBubbleMinOmega) || !std::isfinite(step->m_picardAitkenBubbleMaxOmega)) step->m_picardAitkenBubbleMaxOmega = step->m_picardAitkenBubbleMinOmega;
                 step->m_picardSmoothViscosity = implicit.value("picardSmoothViscosity", false);
                 step->m_picardStrainRateRegularization = implicit.value("picardStrainRateRegularization", 0.001);
+                if (implicit.contains("johnsonCookDamage") && implicit["johnsonCookDamage"].is_object()) {
+                    const auto& damage = implicit["johnsonCookDamage"];
+                    step->m_johnsonCookDamageEnabled = damage.value("enabled", false);
+                    step->m_johnsonCookDamageD1 = damage.value("D1", step->m_johnsonCookDamageD1);
+                    step->m_johnsonCookDamageD2 = damage.value("D2", step->m_johnsonCookDamageD2);
+                    step->m_johnsonCookDamageD3 = damage.value("D3", step->m_johnsonCookDamageD3);
+                    step->m_johnsonCookDamageD4 = damage.value("D4", step->m_johnsonCookDamageD4);
+                    step->m_johnsonCookDamageD5 = damage.value("D5", step->m_johnsonCookDamageD5);
+                    step->m_johnsonCookDamageReferenceStrainRate = damage.value("referenceStrainRate", step->m_johnsonCookDamageReferenceStrainRate);
+                    step->m_johnsonCookDamageTransitionTemperature = damage.value("transitionTemperature", step->m_johnsonCookDamageTransitionTemperature);
+                    step->m_johnsonCookDamageMeltingTemperature = damage.value("meltingTemperature", step->m_johnsonCookDamageMeltingTemperature);
+                }
             }
 
             m_model->addStep(step);

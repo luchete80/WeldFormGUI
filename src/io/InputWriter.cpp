@@ -318,6 +318,17 @@ json makeImplicitSolverJson(const Step *step, bool is3D) {
   implicit["picardAndersonRecoveryIterations"] = step ? step->m_picardAndersonRecoveryIterations : 10;
   implicit["picardSmoothViscosity"] = step ? step->m_picardSmoothViscosity : false;
   implicit["picardStrainRateRegularization"] = step ? step->m_picardStrainRateRegularization : 0.001;
+  if (step && step->m_johnsonCookDamageEnabled) {
+    implicit["johnsonCookDamage"] = {
+      {"enabled", true},
+      {"D1", step->m_johnsonCookDamageD1}, {"D2", step->m_johnsonCookDamageD2},
+      {"D3", step->m_johnsonCookDamageD3}, {"D4", step->m_johnsonCookDamageD4},
+      {"D5", step->m_johnsonCookDamageD5},
+      {"referenceStrainRate", step->m_johnsonCookDamageReferenceStrainRate},
+      {"transitionTemperature", step->m_johnsonCookDamageTransitionTemperature},
+      {"meltingTemperature", step->m_johnsonCookDamageMeltingTemperature}
+    };
+  }
   return implicit;
 }
 

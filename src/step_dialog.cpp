@@ -133,6 +133,15 @@ void StepDialog::InitFromStep(Step *step) {
   m_picardAitkenBubbleMaxOmega = step->m_picardAitkenBubbleMaxOmega;
   m_picardSmoothViscosity = step->m_picardSmoothViscosity;
   m_picardStrainRateRegularization = step->m_picardStrainRateRegularization;
+  m_johnsonCookDamageEnabled = step->m_johnsonCookDamageEnabled;
+  m_johnsonCookDamageD1 = step->m_johnsonCookDamageD1;
+  m_johnsonCookDamageD2 = step->m_johnsonCookDamageD2;
+  m_johnsonCookDamageD3 = step->m_johnsonCookDamageD3;
+  m_johnsonCookDamageD4 = step->m_johnsonCookDamageD4;
+  m_johnsonCookDamageD5 = step->m_johnsonCookDamageD5;
+  m_johnsonCookDamageReferenceStrainRate = step->m_johnsonCookDamageReferenceStrainRate;
+  m_johnsonCookDamageTransitionTemperature = step->m_johnsonCookDamageTransitionTemperature;
+  m_johnsonCookDamageMeltingTemperature = step->m_johnsonCookDamageMeltingTemperature;
 }
 
 void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
@@ -145,9 +154,13 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
   }
 
   if (!ImGui::Begin(title, p_open)) {
+    if (p_open && !*p_open)
+      m_showJohnsonCookDamageDialog = false;
     ImGui::End();
     return;
   }
+  if (p_open && !*p_open)
+    m_showJohnsonCookDamageDialog = false;
 
   ImGui::InputText("Name", m_name, IM_ARRAYSIZE(m_name));
 
@@ -305,6 +318,31 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       ImGui::InputDouble("Spring stiffness override", &m_springStiffness, 0.0, 0.0, "%.4g");
       ImGui::TreePop();
     }
+
+    if (ImGui::Button("Johnson-Cook Damage..."))
+      m_showJohnsonCookDamageDialog = true;
+  }
+
+  if (m_showJohnsonCookDamageDialog) {
+    ImGui::SetNextWindowSize(ImVec2(420.0f, 410.0f), ImGuiCond_Appearing);
+    if (ImGui::Begin("Johnson-Cook Damage", &m_showJohnsonCookDamageDialog)) {
+      ImGui::TextWrapped("CPU implicit only; fixed mesh and no contact. The first isothermal scope evaluates damage at the transition temperature.");
+      ImGui::TextWrapped("D3 uses tensile-positive mean stress divided by von Mises stress.");
+      ImGui::TextWrapped("Checkpoint and restart are unavailable with damage enabled.");
+      ImGui::Separator();
+      ImGui::Checkbox("Enabled", &m_johnsonCookDamageEnabled);
+      ImGui::BeginDisabled(!m_johnsonCookDamageEnabled);
+      ImGui::InputDouble("D1", &m_johnsonCookDamageD1, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("D2", &m_johnsonCookDamageD2, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("D3", &m_johnsonCookDamageD3, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("D4", &m_johnsonCookDamageD4, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("D5", &m_johnsonCookDamageD5, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("Reference strain rate", &m_johnsonCookDamageReferenceStrainRate, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("Transition temperature", &m_johnsonCookDamageTransitionTemperature, 0.0, 0.0, "%.9g");
+      ImGui::InputDouble("Melting temperature", &m_johnsonCookDamageMeltingTemperature, 0.0, 0.0, "%.9g");
+      ImGui::EndDisabled();
+    }
+    ImGui::End();
   }
 
   if (ImGui::Button("Ok")) {
@@ -378,15 +416,26 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       step->m_picardAitkenBubbleMaxOmega = m_picardAitkenBubbleMaxOmega;
       step->m_picardSmoothViscosity = m_picardSmoothViscosity;
       step->m_picardStrainRateRegularization = m_picardStrainRateRegularization;
+      step->m_johnsonCookDamageEnabled = m_johnsonCookDamageEnabled;
+      step->m_johnsonCookDamageD1 = m_johnsonCookDamageD1;
+      step->m_johnsonCookDamageD2 = m_johnsonCookDamageD2;
+      step->m_johnsonCookDamageD3 = m_johnsonCookDamageD3;
+      step->m_johnsonCookDamageD4 = m_johnsonCookDamageD4;
+      step->m_johnsonCookDamageD5 = m_johnsonCookDamageD5;
+      step->m_johnsonCookDamageReferenceStrainRate = m_johnsonCookDamageReferenceStrainRate;
+      step->m_johnsonCookDamageTransitionTemperature = m_johnsonCookDamageTransitionTemperature;
+      step->m_johnsonCookDamageMeltingTemperature = m_johnsonCookDamageMeltingTemperature;
     }
     m_saved = true;
     m_initialized = false;
+    m_showJohnsonCookDamageDialog = false;
     *p_open = false;
   }
   ImGui::SameLine();
   if (ImGui::Button("Cancel")) {
     m_cancelled = true;
     m_initialized = false;
+    m_showJohnsonCookDamageDialog = false;
     *p_open = false;
   }
 
