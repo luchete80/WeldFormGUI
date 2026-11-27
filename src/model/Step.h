@@ -78,6 +78,8 @@ public:
   // readers initialize it from m_velTol.
   double m_bubbleVelTol = 5e-2;
   double m_pressTol = 10.0;
+  bool m_pressureJumpStabilization = false;
+  double m_pressureJumpCoefficient = 0.1;
   double m_forceTol = 10.0;
   double m_divTol = 1.0;
   double m_omegaV = 0.4;
@@ -125,15 +127,6 @@ public:
   double m_picardStrainRateRegularization = 0.001;
 
   // Optional Johnson-Cook damage configuration for implicit analyses.
-  bool m_johnsonCookDamageEnabled = false;
-  double m_johnsonCookDamageD1 = 0.0;
-  double m_johnsonCookDamageD2 = 0.0;
-  double m_johnsonCookDamageD3 = 0.0;
-  double m_johnsonCookDamageD4 = 0.0;
-  double m_johnsonCookDamageD5 = 0.0;
-  double m_johnsonCookDamageReferenceStrainRate = 1.0;
-  double m_johnsonCookDamageTransitionTemperature = 0.0;
-  double m_johnsonCookDamageMeltingTemperature = 1.0;
 
 protected:
   StepType m_step_type = ExplicitStep;

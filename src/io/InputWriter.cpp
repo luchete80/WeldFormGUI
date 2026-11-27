@@ -1,4 +1,5 @@
 #include "InputWriter.h"
+#include "JohnsonCookDamageJson.h"
 #include "Model.h"
 #include "Part.h"
 #include "Material.h"
@@ -272,6 +273,13 @@ json makeImplicitSolverJson(const Step *step, bool is3D) {
   if (is3D)
     implicit["bubbleVelTol"] = step ? step->m_bubbleVelTol : 5e-2;
   implicit["pressTol"] = step ? step->m_pressTol : 10.0;
+  const bool pressureJumpSupported = step && !is3D &&
+      step->m_implicitFormulation == ImplicitFormulation::RigidViscoplastic &&
+      normalizeImplicitSolverType(step->m_implicitType, step->m_implicitFormulation) == "picard";
+  implicit["pressureJumpStabilization"] = pressureJumpSupported && step->m_pressureJumpStabilization;
+  const double pressureJumpCoefficient = step ? step->m_pressureJumpCoefficient : 0.1;
+  implicit["pressureJumpCoefficient"] =
+      pressureJumpCoefficient > 0.0 && std::isfinite(pressureJumpCoefficient) ? pressureJumpCoefficient : 0.1;
   implicit["forceTol"] = step ? step->m_forceTol : 10.0;
   implicit["divTol"] = step ? step->m_divTol : 1.0;
   implicit["omegaV"] = step ? step->m_omegaV : 0.4;
@@ -318,17 +326,6 @@ json makeImplicitSolverJson(const Step *step, bool is3D) {
   implicit["picardAndersonRecoveryIterations"] = step ? step->m_picardAndersonRecoveryIterations : 10;
   implicit["picardSmoothViscosity"] = step ? step->m_picardSmoothViscosity : false;
   implicit["picardStrainRateRegularization"] = step ? step->m_picardStrainRateRegularization : 0.001;
-  if (step && step->m_johnsonCookDamageEnabled) {
-    implicit["johnsonCookDamage"] = {
-      {"enabled", true},
-      {"D1", step->m_johnsonCookDamageD1}, {"D2", step->m_johnsonCookDamageD2},
-      {"D3", step->m_johnsonCookDamageD3}, {"D4", step->m_johnsonCookDamageD4},
-      {"D5", step->m_johnsonCookDamageD5},
-      {"referenceStrainRate", step->m_johnsonCookDamageReferenceStrainRate},
-      {"transitionTemperature", step->m_johnsonCookDamageTransitionTemperature},
-      {"meltingTemperature", step->m_johnsonCookDamageMeltingTemperature}
-    };
-  }
   return implicit;
 }
 
@@ -598,6 +595,8 @@ json buildEngineMaterialJson(const Material_ *mat, int index) {
   mat_json["strdotRange"] = defaultStrainRateRange(mat);
   mat_json["tempRange"] = defaultTemperatureRange(mat);
   mat_json["type"] = buildEngineMaterialType(mat);
+  const auto damageJson = johnson_cook_damage_json::write(mat);
+  if (!damageJson.is_null()) mat_json["johnsonCookDamage"] = damageJson;
 
   if (mat->isPlastic() && mat->m_plastic != nullptr) {
     std::vector<double> plastic_const = buildEnginePlasticConstants(mat);

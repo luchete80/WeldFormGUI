@@ -419,6 +419,10 @@ if(WFG_BUILD_CONTACT_IO_TESTS)
   add_executable(hensel_spittel_material_io_tests io/tests/HenselSpittelMaterialIOTests.cpp)
   target_link_libraries(hensel_spittel_material_io_tests PRIVATE io)
   add_test(NAME hensel_spittel_material_io COMMAND hensel_spittel_material_io_tests)
+  add_executable(johnson_cook_damage_json_tests io/tests/JohnsonCookDamageJsonTests.cpp)
+  target_include_directories(johnson_cook_damage_json_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(johnson_cook_damage_json_tests PRIVATE io)
+  add_test(NAME johnson_cook_damage_json COMMAND johnson_cook_damage_json_tests)
   add_executable(contact_activation_ramp_io_tests
     io/tests/ContactActivationRampIOTests.cpp
   )

@@ -941,6 +941,12 @@ void MaterialDialog::InitFromMaterial(Material_* mat) {
     m_tabulated_stress_values.clear();
     m_tabulated_rows.clear();
     m_tabulated_rows_dirty = false;
+    m_jc_damage_enabled = false; m_jc_damage_coupled = false;
+    m_jc_damage_validation_error.clear();
+    m_jc_damage_D1 = m_jc_damage_D2 = m_jc_damage_D3 = m_jc_damage_D4 = m_jc_damage_D5 = 0.0;
+    m_jc_damage_reference_rate = 1.0; m_jc_damage_transition_temperature = 0.0;
+    m_jc_damage_melting_temperature = 1.0;
+    m_jc_damage_weakening_exponent = 2.0; m_jc_damage_exponent = 1.0;
     m_hs_validation_error.clear();
     return;
   }
@@ -951,6 +957,17 @@ void MaterialDialog::InitFromMaterial(Material_* mat) {
   m_cp_T = mat->cp_T;
   m_k_T = mat->k_T;
   m_yield_stress0 = mat->yieldStress0;
+  m_jc_damage_validation_error.clear();
+  m_jc_damage_enabled = mat->johnsonCookDamageEnabled;
+  m_jc_damage_coupled = mat->johnsonCookDamageCoupled;
+  m_jc_damage_D1 = mat->johnsonCookDamageD1; m_jc_damage_D2 = mat->johnsonCookDamageD2;
+  m_jc_damage_D3 = mat->johnsonCookDamageD3; m_jc_damage_D4 = mat->johnsonCookDamageD4;
+  m_jc_damage_D5 = mat->johnsonCookDamageD5;
+  m_jc_damage_reference_rate = mat->johnsonCookDamageReferenceStrainRate;
+  m_jc_damage_transition_temperature = mat->johnsonCookDamageTransitionTemperature;
+  m_jc_damage_melting_temperature = mat->johnsonCookDamageMeltingTemperature;
+  m_jc_damage_weakening_exponent = mat->johnsonCookDamageWeakeningExponent;
+  m_jc_damage_exponent = mat->johnsonCookDamageExponent;
   m_strain_range_min = 0.0;
   m_strain_range_max = 0.65;
   if (mat->strRange.size() >= 2) {
@@ -1289,6 +1306,35 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     }
   }
 
+  if (ImGui::Button("Johnson-Cook Damage..."))
+    ImGui::OpenPopup("Johnson-Cook Damage");
+  if (!m_jc_damage_validation_error.empty()) {
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s",
+                       m_jc_damage_validation_error.c_str());
+  }
+  if (ImGui::BeginPopupModal("Johnson-Cook Damage", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::Checkbox("Enabled", &m_jc_damage_enabled);
+    ImGui::BeginDisabled(!m_jc_damage_enabled);
+    ImGui::InputDouble("D1", &m_jc_damage_D1, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("D2", &m_jc_damage_D2, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("D3", &m_jc_damage_D3, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("D4", &m_jc_damage_D4, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("D5", &m_jc_damage_D5, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("Reference strain rate", &m_jc_damage_reference_rate, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("Transition temperature", &m_jc_damage_transition_temperature, 0.0, 0.0, "%.9g");
+    ImGui::InputDouble("Melting temperature", &m_jc_damage_melting_temperature, 0.0, 0.0, "%.9g");
+    ImGui::Checkbox("Coupled damage", &m_jc_damage_coupled);
+    ImGui::InputDouble("Weakening exponent (beta)", &m_jc_damage_weakening_exponent, 0.0, 0.0, "%.6g");
+    ImGui::InputDouble("Damage exponent (m)", &m_jc_damage_exponent, 0.0, 0.0, "%.6g");
+    if (!m_jc_damage_validation_error.empty())
+      ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", m_jc_damage_validation_error.c_str());
+    ImGui::EndDisabled();
+    if (ImGui::Button("Done"))
+      ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+  }
+
   if (ImGuiFileDialog::Instance()->Display(kTabulatedMaterialCsvDialogId)) {
     if (ImGuiFileDialog::Instance()->IsOk()) {
       const std::string file_path_name = ImGuiFileDialog::Instance()->GetFilePathName();
@@ -1309,7 +1355,12 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     const auto finite_ordered = [](double lo, double hi) { return std::isfinite(lo) && std::isfinite(hi) && lo <= hi; };
     const double hs_emin = std::max(m_strain_range_min, 1.0e-8);
     const double hs_rmin = std::max(m_strain_rate_range_min, 1.0e-8);
-    if (m_selected_model == HENSEL_SPITTEL_1 &&
+    if (m_jc_damage_enabled &&
+        (!(std::isfinite(m_jc_damage_weakening_exponent) && m_jc_damage_weakening_exponent > 0.0) ||
+         !(std::isfinite(m_jc_damage_exponent) && m_jc_damage_exponent >= 1.0))) {
+      m_jc_damage_validation_error = "Enabled damage requires beta > 0 and m >= 1, both finite.";
+      create_material = false;
+    } else if (m_selected_model == HENSEL_SPITTEL_1 &&
         (!(std::isfinite(hs_A) && hs_A > 0.0 && std::isfinite(hs_m1) && std::isfinite(hs_m2) && std::isfinite(hs_m3) && std::isfinite(hs_m4)) ||
          !finite_ordered(m_strain_range_min, m_strain_range_max) || !finite_ordered(m_strain_rate_range_min, m_strain_rate_range_max) ||
          hs_emin > m_strain_range_max || hs_rmin > m_strain_rate_range_max ||
@@ -1326,6 +1377,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     } else {
       create_material = true;
       m_hs_validation_error.clear();
+      m_jc_damage_validation_error.clear();
       *p_open = false;
     }
 
@@ -1338,6 +1390,17 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       mat->setDensityConstant(m_density_const);
       mat->elastic_m = Elastic_(m_elastic_const, m_poisson_const);
       mat->yieldStress0 = m_yield_stress0;
+      mat->johnsonCookDamageConfigured = mat->johnsonCookDamageConfigured || m_jc_damage_enabled;
+      mat->johnsonCookDamageEnabled = m_jc_damage_enabled;
+      mat->johnsonCookDamageCoupled = m_jc_damage_coupled;
+      mat->johnsonCookDamageD1 = m_jc_damage_D1; mat->johnsonCookDamageD2 = m_jc_damage_D2;
+      mat->johnsonCookDamageD3 = m_jc_damage_D3; mat->johnsonCookDamageD4 = m_jc_damage_D4;
+      mat->johnsonCookDamageD5 = m_jc_damage_D5;
+      mat->johnsonCookDamageReferenceStrainRate = m_jc_damage_reference_rate;
+      mat->johnsonCookDamageTransitionTemperature = m_jc_damage_transition_temperature;
+      mat->johnsonCookDamageMeltingTemperature = m_jc_damage_melting_temperature;
+      mat->johnsonCookDamageWeakeningExponent = m_jc_damage_weakening_exponent;
+      mat->johnsonCookDamageExponent = m_jc_damage_exponent;
       mat->strRange = {m_strain_range_min, m_strain_range_max};
       mat->e_min = m_strain_range_min;
       mat->e_max = m_strain_range_max;

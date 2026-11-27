@@ -1,4 +1,5 @@
 
+#include "JohnsonCookDamageJson.h"
 #include "ModelWriter.h"
 #include "Model.h"
 #include "Part.h"
@@ -229,6 +230,8 @@ bool ModelWriter::writeToFile(std::string fname){
     m_json["Materials"]["yieldStress0"] = m_model.getMaterial(0)->yieldStress0;
     if (m_model.getMaterial(0)->strRange.size() >= 2)
       m_json["Materials"]["strRange"] = {m_model.getMaterial(0)->strRange[0], m_model.getMaterial(0)->strRange[1]};
+    const auto damageJson = johnson_cook_damage_json::write(m_model.getMaterial(0));
+    if (!damageJson.is_null()) m_json["Materials"]["johnsonCookDamage"] = damageJson;
     if (m_model.m_thermal_coupling){
       m_json["Materials"]["thermalCond"] = m_model.getMaterial(0)->k_T;  
       m_json["Materials"]["thermalHeatCap"] = m_model.getMaterial(0)->cp_T;        
@@ -511,6 +514,8 @@ bool ModelWriter::writeToFile(std::string fname){
     if (m_model.getMaterial(0)->strRange.size() >= 2)
       m_json["Materials"]["strRange"] = {m_model.getMaterial(0)->strRange[0], m_model.getMaterial(0)->strRange[1]};
     
+    const auto damageJson = johnson_cook_damage_json::write(m_model.getMaterial(0));
+    if (!damageJson.is_null()) m_json["Materials"]["johnsonCookDamage"] = damageJson;
     cout << "Checking plastic "<<endl;
     if (m_model.getMaterial(0)->tabulated_enabled) {
       cout << "Tabulated" << endl;
@@ -645,6 +650,8 @@ bool ModelWriter::writeToFile(std::string fname){
       if (m_model.getAnalysisType() == Solid3D)
         jstep["implicit"]["bubbleVelTol"] = step->m_bubbleVelTol;
       jstep["implicit"]["pressTol"] = step->m_pressTol;
+      jstep["implicit"]["pressureJumpStabilization"] = step->m_pressureJumpStabilization;
+      jstep["implicit"]["pressureJumpCoefficient"] = step->m_pressureJumpCoefficient;
       jstep["implicit"]["forceTol"] = step->m_forceTol;
       jstep["implicit"]["divTol"] = step->m_divTol;
       jstep["implicit"]["omegaV"] = step->m_omegaV;
@@ -690,15 +697,6 @@ bool ModelWriter::writeToFile(std::string fname){
       jstep["implicit"]["picardAndersonRecoveryIterations"] = step->m_picardAndersonRecoveryIterations;
       jstep["implicit"]["picardSmoothViscosity"] = step->m_picardSmoothViscosity;
       jstep["implicit"]["picardStrainRateRegularization"] = step->m_picardStrainRateRegularization;
-      jstep["implicit"]["johnsonCookDamage"] = {
-        {"enabled", step->m_johnsonCookDamageEnabled},
-        {"D1", step->m_johnsonCookDamageD1}, {"D2", step->m_johnsonCookDamageD2},
-        {"D3", step->m_johnsonCookDamageD3}, {"D4", step->m_johnsonCookDamageD4},
-        {"D5", step->m_johnsonCookDamageD5},
-        {"referenceStrainRate", step->m_johnsonCookDamageReferenceStrainRate},
-        {"transitionTemperature", step->m_johnsonCookDamageTransitionTemperature},
-        {"meltingTemperature", step->m_johnsonCookDamageMeltingTemperature}
-      };
       m_json["Steps"].push_back(jstep);
     }
   }

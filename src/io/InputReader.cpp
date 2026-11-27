@@ -1,4 +1,5 @@
 #include "InputReader.h"
+#include "JohnsonCookDamageJson.h"
 
 #include "BoundaryCondition.h"
 #include "InitialCondition.h"
@@ -138,6 +139,10 @@ void readStep(const json& root, Model* model)
     step->m_velTol = implicit.value("velTol", step->m_velTol);
     step->m_bubbleVelTol = implicit.value("bubbleVelTol", step->m_velTol);
     step->m_pressTol = implicit.value("pressTol", step->m_pressTol);
+    step->m_pressureJumpStabilization = implicit.value("pressureJumpStabilization", false);
+    step->m_pressureJumpCoefficient = implicit.value("pressureJumpCoefficient", 0.1);
+    if (!(step->m_pressureJumpCoefficient > 0.0) || !std::isfinite(step->m_pressureJumpCoefficient))
+      step->m_pressureJumpCoefficient = 0.1;
     step->m_forceTol = implicit.value("forceTol", step->m_forceTol);
     step->m_divTol = implicit.value("divTol", step->m_divTol);
     step->m_omegaV = implicit.value("omegaV", step->m_omegaV);
@@ -185,18 +190,6 @@ void readStep(const json& root, Model* model)
     step->m_picardAndersonRecoveryIterations = std::max(1, implicit.value("picardAndersonRecoveryIterations", step->m_picardAndersonRecoveryIterations));
     step->m_picardSmoothViscosity = implicit.value("picardSmoothViscosity", step->m_picardSmoothViscosity);
     step->m_picardStrainRateRegularization = implicit.value("picardStrainRateRegularization", step->m_picardStrainRateRegularization);
-    if (implicit.contains("johnsonCookDamage") && implicit["johnsonCookDamage"].is_object()) {
-      const auto& damage = implicit["johnsonCookDamage"];
-      step->m_johnsonCookDamageEnabled = damage.value("enabled", false);
-      step->m_johnsonCookDamageD1 = damage.value("D1", step->m_johnsonCookDamageD1);
-      step->m_johnsonCookDamageD2 = damage.value("D2", step->m_johnsonCookDamageD2);
-      step->m_johnsonCookDamageD3 = damage.value("D3", step->m_johnsonCookDamageD3);
-      step->m_johnsonCookDamageD4 = damage.value("D4", step->m_johnsonCookDamageD4);
-      step->m_johnsonCookDamageD5 = damage.value("D5", step->m_johnsonCookDamageD5);
-      step->m_johnsonCookDamageReferenceStrainRate = damage.value("referenceStrainRate", step->m_johnsonCookDamageReferenceStrainRate);
-      step->m_johnsonCookDamageTransitionTemperature = damage.value("transitionTemperature", step->m_johnsonCookDamageTransitionTemperature);
-      step->m_johnsonCookDamageMeltingTemperature = damage.value("meltingTemperature", step->m_johnsonCookDamageMeltingTemperature);
-    }
     if (!(step->m_picardAitkenMinOmega > 0.0) || !std::isfinite(step->m_picardAitkenMinOmega)) step->m_picardAitkenMinOmega = 0.05;
     if (!(step->m_picardAitkenMaxOmega >= step->m_picardAitkenMinOmega) || !std::isfinite(step->m_picardAitkenMaxOmega)) step->m_picardAitkenMaxOmega = 0.8;
     if (!(step->m_omegaBubble > 0.0) || !std::isfinite(step->m_omegaBubble)) step->m_omegaBubble = 0.4;
@@ -353,6 +346,7 @@ void readMaterials(const json& root, Model* model)
     material->k_T = mat.value("thermalCond", material->k_T);
     material->cp_T = mat.value("thermalHeatCap", material->cp_T);
     material->exp_T = mat.value("thermalExp", material->exp_T);
+    johnson_cook_damage_json::readMaterial(mat, material);
 
     const bool isHsMaterial = mat.value("type", std::string()) == "HenselSpittel1";
     if (!isHsMaterial && mat.contains("strRange") && mat["strRange"].is_array() && mat["strRange"].size() >= 2) {
@@ -1012,6 +1006,9 @@ bool InputReader::readFromFile(const std::string& fname)
   readMeshing(root, m_model);
   try { readMaterials(root, m_model); }
   catch (const std::exception& e) { std::cerr << "[InputReader] ERROR: malformed material data: " << e.what() << std::endl; return false; }
+
+  if (m_model->getMaterialCount() > 0 && !m_model->getMaterial(0)->johnsonCookDamageConfigured)
+    johnson_cook_damage_json::readLegacyInput(root, m_model->getMaterial(0));
 
   int fallback_id = 0;
   if (root.contains("DomainBlocks") && root["DomainBlocks"].is_array()) {

@@ -2049,10 +2049,19 @@ void drawResultsPlaybackOverlay(VtkViewer& viewer,
         ImGui::Text("Frame %d / %d", currentFrame + 1, totalFrames);
         ImGui::Text("Time: %.6g", currentTime);
         if (!fieldNames.empty()) {
+            const auto fieldDisplayName = [](const std::string& fieldName) {
+                if (fieldName == "[C] damage") return std::string("[C] Damage (D)");
+                if (fieldName == "[C] weakening_factor")
+                    return std::string("[C] Damage weakening factor");
+                return fieldName;
+            };
             std::vector<const char*> fieldCStrs;
+            std::vector<std::string> fieldDisplayNames;
             fieldCStrs.reserve(fieldNames.size());
+            fieldDisplayNames.reserve(fieldNames.size());
             for (const auto& fieldName : fieldNames) {
-                fieldCStrs.push_back(fieldName.c_str());
+                fieldDisplayNames.push_back(fieldDisplayName(fieldName));
+                fieldCStrs.push_back(fieldDisplayNames.back().c_str());
             }
 
             if (selectedField < 0 || selectedField >= static_cast<int>(fieldCStrs.size())) {

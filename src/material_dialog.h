@@ -65,6 +65,13 @@ public Dialog{
   std::vector<double> m_tabulated_stress_values;
   std::vector<TabulatedRow> m_tabulated_rows;
   bool m_tabulated_rows_dirty = false;
+  bool m_jc_damage_enabled = false, m_jc_damage_coupled = false;
+  std::string m_jc_damage_validation_error;
+  double m_jc_damage_D1 = 0.0, m_jc_damage_D2 = 0.0, m_jc_damage_D3 = 0.0;
+  double m_jc_damage_D4 = 0.0, m_jc_damage_D5 = 0.0;
+  double m_jc_damage_reference_rate = 1.0, m_jc_damage_transition_temperature = 0.0;
+  double m_jc_damage_melting_temperature = 1.0;
+  double m_jc_damage_weakening_exponent = 2.0, m_jc_damage_exponent = 1.0;
 
   std::vector<double> m_pl_const;
   GMT m_gmt;

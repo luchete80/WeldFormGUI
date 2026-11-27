@@ -251,6 +251,16 @@ class Material_{
   double epsdot0 = 1.0e-3;
   double yieldStress0 = 190.0E6;
   std::vector<double> strRange = {0.0, 0.65};
+  bool johnsonCookDamageConfigured = false;
+  bool johnsonCookDamageEnabled = false;
+  bool johnsonCookDamageCoupled = false;
+  double johnsonCookDamageD1 = 0.0, johnsonCookDamageD2 = 0.0;
+  double johnsonCookDamageD3 = 0.0, johnsonCookDamageD4 = 0.0, johnsonCookDamageD5 = 0.0;
+  double johnsonCookDamageReferenceStrainRate = 1.0;
+  double johnsonCookDamageTransitionTemperature = 0.0;
+  double johnsonCookDamageMeltingTemperature = 1.0;
+  double johnsonCookDamageWeakeningExponent = 2.0;
+  double johnsonCookDamageExponent = 1.0;
   bool tabulated_enabled = false;
   bool tabulated_export_csv_reference = false;
   std::string tableCsvPath;
