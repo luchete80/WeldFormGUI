@@ -243,7 +243,7 @@ public:
 
   double getPlasticHeatFraction() const { return m_plastic_heat_fraction; }
   void setPlasticHeatFraction(double value) {
-    m_plastic_heat_fraction = std::isfinite(value) ? std::max(0.0, std::min(1.0, value)) : 0.9;
+    m_plastic_heat_fraction = std::isfinite(value) ? (std::max)(0.0, (std::min)(1.0, value)) : 0.9;
   }
 
 protected:

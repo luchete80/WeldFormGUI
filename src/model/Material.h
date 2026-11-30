@@ -13,6 +13,7 @@
 #define TABULATED       6
 #define HENSEL_SPITTEL_1 7
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -477,28 +478,32 @@ inline double CalcGMTTangentModulus(const double &plstrain, const double &strain
 
 inline double CalcHenselSpittel1YieldStress(const double &strain, const double &strain_rate,
                                             const double &temp, Material_ *mat) {
+  constexpr double min_value = (std::numeric_limits<double>::min)();
+  constexpr double max_value = (std::numeric_limits<double>::max)();
   if (mat == nullptr || !std::isfinite(mat->hs_A) || mat->hs_A <= 0.0) return 0.0;
-  const double ep = std::max(ClampMaterialValue(strain, mat->e_min, mat->e_max), 1.0e-8);
-  const double rate = std::max(ClampMaterialValue(strain_rate, mat->er_min, mat->er_max), 1.0e-8);
+  const double ep = (std::max)(ClampMaterialValue(strain, mat->e_min, mat->e_max), 1.0e-8);
+  const double rate = (std::max)(ClampMaterialValue(strain_rate, mat->er_min, mat->er_max), 1.0e-8);
   const double T = ClampMaterialValue(temp, mat->T_min, mat->T_max);
   const double log_sy = std::log(mat->hs_A) + mat->hs_m1*T + mat->hs_m2*std::log(ep) + mat->hs_m4/ep + mat->hs_m3*std::log(rate);
-  if (log_sy >= std::log(std::numeric_limits<double>::max())) return std::numeric_limits<double>::max();
-  if (log_sy <= std::log(std::numeric_limits<double>::min())) return std::numeric_limits<double>::min();
+  if (log_sy >= std::log(max_value)) return max_value;
+  if (log_sy <= std::log(min_value)) return min_value;
   const double sy=std::exp(log_sy);
-  return std::isfinite(sy) && sy>0.0 ? sy : std::numeric_limits<double>::max();
+  return std::isfinite(sy) && sy>0.0 ? sy : max_value;
 }
 inline double CalcHenselSpittel1TangentModulus(const double &strain, const double &strain_rate,
                                                const double &temp, Material_ *mat) {
+  constexpr double min_value = (std::numeric_limits<double>::min)();
+  constexpr double max_value = (std::numeric_limits<double>::max)();
   if (strain < mat->e_min || strain > mat->e_max || strain < 1.0e-8) return 0.0;
-  const double ep = std::max(ClampMaterialValue(strain, mat->e_min, mat->e_max), 1.0e-8);
+  const double ep = (std::max)(ClampMaterialValue(strain, mat->e_min, mat->e_max), 1.0e-8);
   const double sy = CalcHenselSpittel1YieldStress(ep, strain_rate, temp, mat);
-  if (sy == std::numeric_limits<double>::max() || sy == std::numeric_limits<double>::min()) return 0.0;
+  if (sy == max_value || sy == min_value) return 0.0;
   const double factor = mat->hs_m2/ep - mat->hs_m4/(ep*ep);
   if (factor == 0.0) return 0.0;
-  if (!std::isfinite(factor) || std::fabs(factor)>std::numeric_limits<double>::max()/sy)
-    return factor < 0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max();
+  if (!std::isfinite(factor) || std::fabs(factor)>max_value/sy)
+    return factor < 0 ? -max_value : max_value;
   const double tangent = sy*factor;
-  return std::isfinite(tangent) ? tangent : (tangent < 0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max());
+  return std::isfinite(tangent) ? tangent : (tangent < 0 ? -max_value : max_value);
 }
 
 class Tabulated:

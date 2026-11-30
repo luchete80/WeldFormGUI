@@ -9,6 +9,7 @@ include_directories("${CMAKE_SOURCE_DIR}/libs/stb_image") #IN ORDER TO READ TEXT
 include_directories("${CMAKE_SOURCE_DIR}/libs/gl3w/include")
 
 if(WIN32)
+    add_definitions(-DNOMINMAX)
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
     set(BUILD_SHARED_LIBS TRUE)
 endif()
