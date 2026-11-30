@@ -30,7 +30,7 @@
 //https://examples.vtk.org/site/Cxx/GeometricObjects/Cube/
 
 class Element;
-class Node;
+struct Node;
 class Model;
 class Mesh;
 

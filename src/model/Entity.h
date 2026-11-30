@@ -6,8 +6,6 @@
 #include "double3.h"
 #include <string>
 
-using namespace std;
-
 class Mesh;
 
 class Entity {

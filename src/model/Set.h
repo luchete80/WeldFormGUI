@@ -8,7 +8,7 @@
 #include "Face.h"
 
 class Mesh;
-class Node;
+struct Node;
 class Element;
 
 template <typename T>

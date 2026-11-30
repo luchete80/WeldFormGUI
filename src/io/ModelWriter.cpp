@@ -45,6 +45,9 @@ ModelWriter::ModelWriter(Model& model) : m_model(model) {}
 
 
 bool ModelWriter::writeToFile(std::string fname){
+  using std::cout;
+  using std::endl;
+
   namespace fs = std::filesystem;
   const ContactProperties& thermalContact = m_model.contactProps();
   if (!std::isfinite(thermalContact.heatCondCoeff) || thermalContact.heatCondCoeff < 0.0) {

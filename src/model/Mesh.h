@@ -24,7 +24,6 @@ enum Mesh_Type {FEM=0,SPH};
 enum class MeshNastranExportPurpose { Runtime, ProjectSnapshot, InitialStatePackage };
 
 class Element;
-class Node;
 class Model;
 class MeshViewer;
 class Part; //If selected to identify

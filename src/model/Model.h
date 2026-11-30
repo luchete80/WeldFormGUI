@@ -13,10 +13,8 @@
 #include "BoundaryCondition.h"
 #include "InitialCondition.h"
 
-using namespace std;
-
 class Element;
-class Node;
+struct Node;
 class Material_;
 class Part;
 class Mesh;
@@ -164,10 +162,10 @@ public:
     
   bool & getHasName(){return m_hasname;}
   virtual ~Model(){}
-  void setName (string n){m_prev_name=m_name; m_name=n; m_hasname=true;}
+  void setName (std::string n){m_prev_name=m_name; m_name=n; m_hasname=true;}
   void setNoSaveAs(){m_prev_name = m_name;}
-  string getName(){return m_name;}
-  string getPrevName(){return m_prev_name;}
+  std::string getName(){return m_name;}
+  std::string getPrevName(){return m_prev_name;}
   void setFilePath(const std::string &path){m_file_path = path;}
   const std::string & getFilePath() const {return m_file_path;}
   bool isDirty() const { return m_dirty; }
@@ -274,9 +272,9 @@ protected:
   //IO AND SETTING THINGS
   bool m_hasname;
   bool m_dirty;
-  string m_name;
-  string m_prev_name;
-  string m_file_path;
+  std::string m_name;
+  std::string m_prev_name;
+  std::string m_file_path;
   AnalysisType m_analysisType = Solid3D;
   double m_element_size = 1.0;
   TwoDMeshGenerator m_2d_mesh_generator = MeshGeneratorMeshAdapt;

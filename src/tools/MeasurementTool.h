@@ -11,7 +11,7 @@
 
 class Model;
 class Mesh;
-class Node;
+struct Node;
 class VtkViewer;
 
 class MeasurementTool {

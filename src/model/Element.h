@@ -8,7 +8,7 @@
 #include <cmath>
 #include "Entity.h"
 
-class Node;
+struct Node;
 class Model;
 class Element:
 public Entity{ 

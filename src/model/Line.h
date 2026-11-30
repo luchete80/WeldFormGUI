@@ -3,7 +3,7 @@
 
 #include <pair>
 
-class Node;
+struct Node;
 class Line{
 public: 
   Line();

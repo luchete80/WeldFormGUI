@@ -1,6 +1,8 @@
 #include "Mesh.h"
 #include "Node.h"
 
+#include <iostream>
+
 // #include <glm/gtc/matrix_transform.hpp>
 void SPHMesh::addBoxLength(Vector3f V, Vector3f L, double r){
     Vector3f Xp;
@@ -10,13 +12,13 @@ void SPHMesh::addBoxLength(Vector3f V, Vector3f L, double r){
     int m_dim = 2;
     
     if (L[2] > 0.0) m_dim = 3;
-    cout << "Dimension set to "<<m_dim<<endl;
+    std::cout << "Dimension set to "<<m_dim<<std::endl;
     
     nel[0] = (int)(L[0]/(2.0*r));
     nel[1] = (int)(L[1]/(2.0*r));
     nel[2] = (int)(L[1]/(2.0*r));
     
-    cout << "Nel x: "<<nel[0]<<", y "<<nel[1]<<endl;
+    std::cout << "Nel x: "<<nel[0]<<", y "<<nel[1]<<std::endl;
     
     // // m_gp_count = 1;
     // // if (m_dim == 2){
@@ -42,7 +44,7 @@ void SPHMesh::addBoxLength(Vector3f V, Vector3f L, double r){
     m_elem_count = nel[0]*nel[1]*nel[2];
     m_node_count = (nel[0] +1) * (nel[1]+1) * (nel[2]+1);
   }
-  cout << "SPH Mesh created. Element count: "<< nel[0]<<", "<<nel[1]<<", "<<nel[2]<<endl;
+  std::cout << "SPH Mesh created. Element count: "<< nel[0]<<", "<<nel[1]<<", "<<nel[2]<<std::endl;
 
 
 
@@ -58,7 +60,7 @@ void SPHMesh::addBoxLength(Vector3f V, Vector3f L, double r){
 					//m_node.push_back(new Node(Xp));
 					//x_H[p] = Xp;
           //nod%x(p,:) = Xp(:);
-          cout << "node " << p <<"X: "<<Xp[0]<<"Y: "<<Xp.y<<"Z: "<<Xp.z<<endl;
+          std::cout << "node " << p <<"X: "<<Xp[0]<<"Y: "<<Xp.y<<"Z: "<<Xp.z<<std::endl;
           m_node.push_back(new Node(Xp.x,Xp.y,0.0,p));
           p++;
           Xp.x += 2.0 * r;

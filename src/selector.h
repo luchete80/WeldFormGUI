@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <vector>
 
-class Node;
+struct Node;
 class Element;
 
 enum class SelectionMode {
