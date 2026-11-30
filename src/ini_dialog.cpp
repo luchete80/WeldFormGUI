@@ -41,7 +41,7 @@ void IniDialog::Draw(const char* title, bool* p_open, Model* model, InitialCondi
         initialized = true;
     }
 
-    if (!ImGui::Begin(title, p_open)) {
+    if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
         ImGui::End();
         return;
     }

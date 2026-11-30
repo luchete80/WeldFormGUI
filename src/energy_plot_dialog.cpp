@@ -208,7 +208,7 @@ void EnergyPlotDialog::Draw(const char* title, bool* p_open) {
   }
 
   ImGui::SetNextWindowSize(ImVec2(900.0f, 520.0f), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin(title, p_open)) {
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
   }

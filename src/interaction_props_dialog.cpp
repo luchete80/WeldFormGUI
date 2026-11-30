@@ -26,7 +26,7 @@ void InteractionPropsDialog::Draw()
     return;
 
   ImGui::SetNextWindowSize(ImVec2(560, 520), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin("Interaction Properties", &m_show)) {
+  if (!ImGui::Begin("Interaction Properties", &m_show, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
   }

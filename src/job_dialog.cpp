@@ -185,7 +185,7 @@ void  JobDialog::Draw(){
   create_entity = false;
   //create_job = false; 
   const char *title = m_edit_mode ? "Edit Job" : "Create Job";
-  if (!ImGui::Begin(title, nullptr))
+  if (!ImGui::Begin(title, nullptr, ImGuiWindowFlags_NoDocking))
   {
       cout << "error drawing" <<endl;
       ImGui::End();
@@ -248,7 +248,7 @@ void  JobDialog::Draw(){
   }
       
   if (show_job_files) {
-    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImportJob")) 
+    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImportJob", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
     {
       if (ImGuiFileDialog::Instance()->IsOk())
       {
@@ -346,7 +346,7 @@ void  JobDialog::Draw(){
   }
 
   if (m_show_restart_files) {
-    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgRestartWfrst")) {
+    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgRestartWfrst", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
       if (ImGuiFileDialog::Instance()->IsOk()) {
         m_restart_file = ImGuiFileDialog::Instance()->GetFilePathName();
         std::snprintf(m_restart_file_buffer.data(), m_restart_file_buffer.size(), "%s", m_restart_file.c_str());
@@ -356,7 +356,7 @@ void  JobDialog::Draw(){
     }
   }
   if (m_show_result_files) {
-    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgRestartResult")) {
+    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgRestartResult", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
       if (ImGuiFileDialog::Instance()->IsOk()) {
         const fs::path resultPath(ImGuiFileDialog::Instance()->GetFilePathName());
         m_result_base_name = resultPath.stem().string();
@@ -433,7 +433,7 @@ void JobShowDialog::Draw(){
   if (m_job!=nullptr){
   ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
   //create_job = false; 
-  if (!ImGui::Begin("Job Progress", nullptr)){
+  if (!ImGui::Begin("Job Progress", nullptr, ImGuiWindowFlags_NoDocking)){
     ImGui::End();
     return;
   }

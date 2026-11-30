@@ -4475,7 +4475,7 @@ void Editor::drawScriptBrowserWindow()
   }
 
   ImGui::SetNextWindowSize(ImVec2(620.0f, 360.0f), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin("Script Browser", &m_show_script_browser)) {
+  if (!ImGui::Begin("Script Browser", &m_show_script_browser, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
   }
@@ -9463,7 +9463,7 @@ void Editor::drawGui() {
 
 	    }
 
-    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgRevolveProfile"))
+    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgRevolveProfile", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
     {
       if (ImGuiFileDialog::Instance()->IsOk()) {
         const std::map<std::string, std::string> selection =
@@ -9485,7 +9485,7 @@ void Editor::drawGui() {
       ImGuiFileDialog::Instance()->Close();
     }
 
-    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgExtrudeProfile"))
+    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgExtrudeProfile", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
     {
       if (ImGuiFileDialog::Instance()->IsOk()) {
         const std::map<std::string, std::string> selection =
@@ -9522,7 +9522,7 @@ void Editor::drawGui() {
   // ////// open Dialog Simple
   // if (ImGui::Button("Open File Dialog"))
     // ImGuiFileDialog::Instance()->OpenDialog("ChooseFileDlgKey", "Choose File", ".dae,.obj,.str", ".");
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgKey")){
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgKey", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)){
     cout << "Open"<<endl;
 
       std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
@@ -9538,7 +9538,7 @@ void Editor::drawGui() {
   ////////////////////////////////
   // IMPORT STEP GEOMETRY
   /////////////////////////////////
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImport")) 
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImport", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
     // action if OK
     if (ImGuiFileDialog::Instance()->IsOk())
@@ -9659,7 +9659,7 @@ void Editor::drawGui() {
     ImGuiFileDialog::Instance()->Close();
   }  
 
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImportMesh"))
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImportMesh", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
     if (ImGuiFileDialog::Instance()->IsOk())
     {
@@ -9669,7 +9669,7 @@ void Editor::drawGui() {
     ImGuiFileDialog::Instance()->Close();
   }
 
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgOpenScript"))
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgOpenScript", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
     if (ImGuiFileDialog::Instance()->IsOk())
     {
@@ -9679,7 +9679,7 @@ void Editor::drawGui() {
     ImGuiFileDialog::Instance()->Close();
   }
 
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgOpenInput"))
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgOpenInput", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
     if (ImGuiFileDialog::Instance()->IsOk())
     {
@@ -9690,7 +9690,7 @@ void Editor::drawGui() {
   }
   
   // display
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgOpenRes")) 
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgOpenRes", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
     // action if OK
     if (ImGuiFileDialog::Instance()->IsOk())
@@ -9720,7 +9720,7 @@ void Editor::drawGui() {
   }
   
   ////// FILE SAVE
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgSave")) 
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgSave", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
     // action if OK
     if (ImGuiFileDialog::Instance()->IsOk())
@@ -9739,7 +9739,7 @@ void Editor::drawGui() {
   
   
   ///// EXPORT
-  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgExport")) 
+  if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgExport", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
 
     // action if OK
@@ -10018,7 +10018,7 @@ void Editor::drawGui() {
     }
   }//show_set_mat
   else if (m_show_rename_set_dlg) {
-    if (ImGui::Begin("Rename Set", &m_show_rename_set_dlg)) {
+    if (ImGui::Begin("Rename Set", &m_show_rename_set_dlg, ImGuiWindowFlags_NoDocking)) {
       NodeSet* selectedSet = getSelectedNodeSet();
       if (selectedSet == nullptr) {
         ImGui::TextDisabled("No set selected.");

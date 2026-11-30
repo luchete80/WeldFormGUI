@@ -233,7 +233,7 @@ void MeshDialog::Draw(const char* title, bool* p_open, Model *model, Part *part)
   
   
   
-  if (!ImGui::Begin(title, p_open)) {
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
       ImGui::End();
       return;
   }

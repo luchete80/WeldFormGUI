@@ -104,7 +104,7 @@ void DemoDialog::Draw(const char* title, bool* p_open) {
                             ImGuiCond_Appearing,
                             ImVec2(0.5f, 0.5f));
 
-    if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoSavedSettings)) {
+    if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking)) {
         ImGui::End();
         return;
     }

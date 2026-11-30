@@ -309,7 +309,7 @@ void BCDialog::Draw(const char* title, bool* p_open, Model* model, Condition **s
         }
     }
 
-    if (!ImGui::Begin(title, p_open)) {
+    if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
         ImGui::End();
         if (!*p_open) {
             resetDialogState();

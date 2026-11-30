@@ -43,7 +43,7 @@ void RemeshDialog::Draw(const char* title, bool* p_open, Model* model)
     m_initialized = true;
   }
 
-  if (!ImGui::Begin(title, p_open)) {
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
   }

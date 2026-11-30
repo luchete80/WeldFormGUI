@@ -18,7 +18,7 @@ MoveCommand MovePartDialog::Draw(double &step, double* pos, bool *open){
 
     const char* labels[3] = {"X", "Y", "Z"};
 
-    ImGui::Begin("Transform Controls");
+    ImGui::Begin("Transform Controls", nullptr, ImGuiWindowFlags_NoDocking);
     ImGui::Text("Step size:");
     ImGui::SameLine();
     ImGui::InputDouble("##delta", &step, 0.01, 1.0, "%.3f");

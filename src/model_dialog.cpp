@@ -35,7 +35,7 @@ void  ModelDialog::Draw(const char* title, bool* p_open, Model *model){
     
   
   create_part = false; 
-  if (!ImGui::Begin(title, p_open))
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking))
   {
       ImGui::End();
       return;

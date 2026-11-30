@@ -147,7 +147,7 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
     m_initialized = true;
   }
 
-  if (!ImGui::Begin(title, p_open)) {
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
   }

@@ -45,7 +45,7 @@ void CreateSetDialog::setDefaultName(const char* name)
 
 CreateSetTypeDialog::  CreateSetTypeDialog(const char* title, bool* p_open, int *set_type, Model *model){ 
   create_set = false; 
-  if (!ImGui::Begin(title, p_open))
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking))
   { cout << "test"<<endl;
       ImGui::End();
       return;
@@ -79,7 +79,7 @@ CreateSetTypeDialog::  CreateSetTypeDialog(const char* title, bool* p_open, int 
   
   
 void CreateSetDialog::Draw(const char* title, bool* p_open, int selected_count){
-  if (!ImGui::Begin(title, p_open))
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking))
   {
       ImGui::End();
       return;

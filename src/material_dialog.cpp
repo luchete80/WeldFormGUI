@@ -1091,7 +1091,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     m_initiated = true;
   }
 
-  if (!ImGui::Begin(title, p_open)) {
+  if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
   }
@@ -1335,7 +1335,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     ImGui::EndPopup();
   }
 
-  if (ImGuiFileDialog::Instance()->Display(kTabulatedMaterialCsvDialogId)) {
+  if (ImGuiFileDialog::Instance()->Display(kTabulatedMaterialCsvDialogId, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
     if (ImGuiFileDialog::Instance()->IsOk()) {
       const std::string file_path_name = ImGuiFileDialog::Instance()->GetFilePathName();
       ImportTabulatedCsvIntoDialog(file_path_name, *this);
