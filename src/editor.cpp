@@ -13,11 +13,9 @@
 //#include "freetypeGL.h"
 #endif
 
+#ifdef BUILD_PYTHON
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
-
-#ifndef Py_PYTHON_H
-#error Python.h was not included
 #endif
 
 #include "editor.h"

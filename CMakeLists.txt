@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 project(imgui-vtk)
 
+option(BUILD_PYTHON "Build Python scripting and bindings" OFF)
+
 include_directories("${CMAKE_SOURCE_DIR}")
 include_directories("${CMAKE_SOURCE_DIR}/src")
 include_directories("${CMAKE_SOURCE_DIR}/freeglut-3.2.1/include")

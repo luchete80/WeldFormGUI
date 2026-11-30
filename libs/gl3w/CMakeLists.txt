@@ -21,9 +21,6 @@ set(SOURCE_FILES
 # add and depend on OpenGL
 find_package(OpenGL REQUIRED)
 
-# find python interpreter
-find_package(PythonInterp REQUIRED)
-
 if(CMAKE_VERSION VERSION_LESS 3.8.0)
 	set(EXTERNAL_INCLUDE_DIRS ${EXTERNAL_INCLUDE_DIRS} ${OPENGL_INCLUDE_DIR})
 	set(EXTERNAL_LIBRARIES ${EXTERNAL_LIBRARIES} ${OPENGL_LIBRARIES})
