@@ -32,6 +32,7 @@ public:
         std::string name;
         std::string grade;
         std::string source;
+        std::string unsupportedReason;
     };
 
     void addMaterial(Material_* material) {
@@ -51,8 +52,13 @@ public:
     bool saveToJson(const std::string& filename) const {
         Json entries = Json::array();
         for (size_t i = 0; i < materials.size(); ++i) {
-            const auto& material = *materials[i];
             const auto& info = metadata[i];
+            if (!materials[i]) {
+                entries.push_back({{"name", info.name}, {"grade", info.grade}, {"source", info.source},
+                                   {"unsupportedReason", info.unsupportedReason}});
+                continue;
+            }
+            const auto& material = *materials[i];
             const auto* plastic = material.getPlastic();
             Json entry = {
                 {"name", info.name}, {"grade", info.grade}, {"source", info.source},
@@ -112,11 +118,16 @@ public:
                 ++row;
                 if (!entry.is_object())
                     throw std::runtime_error("Expected a material object.");
-                loaded.push_back(readMaterial(entry));
-                view.push_back(loaded.back().get());
                 descriptions.push_back({entry.value("name", std::string{}),
                                         entry.value("grade", std::string{}),
-                                        entry.value("source", std::string{})});
+                                        entry.value("source", std::string{}),
+                                        entry.value("unsupportedReason", std::string{})});
+                if (!descriptions.back().unsupportedReason.empty()) {
+                    view.push_back(nullptr);
+                    continue;
+                }
+                loaded.push_back(readMaterial(entry));
+                view.push_back(loaded.back().get());
             }
             ownedMaterials.swap(loaded);
             materials.swap(view);

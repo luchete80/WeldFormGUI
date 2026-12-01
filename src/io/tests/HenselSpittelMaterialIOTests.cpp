@@ -116,6 +116,17 @@ int main(){
   const auto exportedCatalogCopy = json::parse(std::ifstream(catalogInputPath))["Materials"][0];
   require(exportedCatalogCopy["youngsModulus"] == 210e9 && exportedCatalogCopy["const"][4] == -.04,
           "solver export preserves catalog values");
+  catalog[1]["const"][0] = 120.;
+  catalog.insert(catalog.begin() + 1, json{{"name", "Unsupported sample"},
+                                            {"unsupportedReason", "Unsupported model"}});
+  writeJson(catalogPath, catalog);
+  require(library.loadFromJson(catalogPath.string()), "load a catalog with unsupported entries");
+  require(library.getAll().size() == 3 && library.getAll()[1] == nullptr &&
+          library.getMetadata(1).unsupportedReason == "Unsupported model" &&
+          library.getAll()[2]->hs_A == 120., "unsupported entries are visible without a material");
+  require(library.saveToJson(catalogPath.string()) && library.loadFromJson(catalogPath.string()) &&
+          library.getAll()[1] == nullptr && library.getMetadata(1).name == "Unsupported sample",
+          "unsupported entry roundtrip");
   std::cout<<"HenselSpittel material IO checks passed\n"; return 0;
  } catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }

@@ -63,6 +63,8 @@ bool DrawMaterialCatalog(MaterialDialog &dialog, Material_Db &catalog) {
             label = "Material " + std::to_string(index + 1);
           if (Lowercase(label).find(filter) == std::string::npos)
             continue;
+          if (!materials[index])
+            label += " [Unsupported]";
           has_matches = true;
           ImGui::PushID(static_cast<int>(index));
           if (ImGui::Selectable(label.c_str(), dialog.m_catalog_selection == static_cast<int>(index)))
@@ -80,12 +82,16 @@ bool DrawMaterialCatalog(MaterialDialog &dialog, Material_Db &catalog) {
             "Elastic", "Bilinear", "Hollomon", "Johnson Cook", "GMT", "Sinh", "Tabulated", "Hensel-Spittel 1"
         };
         const auto *material = materials[selection];
+        if (!info.source.empty())
+          ImGui::TextWrapped("Source: %s", info.source.c_str());
+        if (!material) {
+          ImGui::TextWrapped("WeldForm does not support this material. %s", info.unsupportedReason.c_str());
+          return false;
+        }
         const auto *plastic = material->getPlastic();
         const int model = plastic ? plastic->getType() : NONE;
         if (model >= 0 && model < IM_ARRAYSIZE(models))
           ImGui::TextUnformatted(models[model]);
-        if (!info.source.empty())
-          ImGui::TextWrapped("Source: %s", info.source.c_str());
         if (ImGui::Button("Use as base")) {
           dialog.InitFromMaterial(material);
           dialog.m_hs_validation_error.clear();
