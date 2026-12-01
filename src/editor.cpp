@@ -7944,12 +7944,14 @@ void Editor::drawGui() {
               if (ImGui::IsMouseDoubleClicked(0) && ImGui::IsItemHovered()){                
                 m_show_mat_dlg_edit = true;
                 selected_mat = m_model->getMaterial(i);
+                m_matdlg.InitFromMaterial(selected_mat);
               }
               if (ImGui::BeginPopupContextItem())
               {
                 if (ImGui::MenuItem("Edit", "CTRL+Z")) {
                   m_show_mat_dlg_edit = true;
                   selected_mat = m_model->getMaterial(i);
+                  m_matdlg.InitFromMaterial(selected_mat);
                 }
                 ImGui::EndPopup();
               }                    

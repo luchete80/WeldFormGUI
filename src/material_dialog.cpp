@@ -1163,13 +1163,10 @@ void MaterialDialog::InitFromMaterial(const Material_* mat) {
 }
 
 void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Material_Db *mat_db) {
-  static int item_current = 0;
-
   create_material = false;
   cancel_action = false;
   if (!m_initiated) {
     InitFromMaterial(mat);
-    item_current = m_selected_model;
     m_initiated = true;
   }
 
@@ -1179,8 +1176,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
   }
 
   if (mat_db && mat_db->isActive()) {
-    if (DrawMaterialCatalog(*this, *mat_db))
-      item_current = m_selected_model;
+    DrawMaterialCatalog(*this, *mat_db);
     if (ImGuiFileDialog::Instance()->Display(kMaterialCatalogDialogId, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
       if (ImGuiFileDialog::Instance()->IsOk()) {
         const auto filename = ImGuiFileDialog::Instance()->GetFilePathName();
@@ -1212,21 +1208,21 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
 
   ImGui::SetNextItemOpen(true, ImGuiCond_Once);
   if (ImGui::CollapsingHeader("Plastic")) {
-    ImGui::Combo("Yield Criteria", &item_current, items, IM_ARRAYSIZE(items));
+    ImGui::Combo("Yield Criteria", &m_selected_model, items, IM_ARRAYSIZE(items));
 
-    if (item_current == BILINEAR) {
+    if (m_selected_model == BILINEAR) {
       ImGui::InputDouble("Yield Stress", &bilinear_sy0, 0.0f, 1.0f, "%.4e");
       ImGui::InputDouble("Tangent Mod", &bilinear_Et, 0.0f, 1.0f, "%.4e");
     }
 
-    if (item_current == HOLLOMON) {
+    if (m_selected_model == HOLLOMON) {
       ImGui::InputDouble("K", &hollomon_K, 0.0f, 1.0f, "%.4e");
       ImGui::InputDouble("n", &hollomon_n, 0.0f, 1.0f, "%.4f");
       ImGui::Spacing();
       DrawHollomonPlot(*this);
     }
 
-    if (item_current == JOHNSON_COOK) {
+    if (m_selected_model == JOHNSON_COOK) {
       ImGui::InputDouble("B", &jc_B, 0.0f, 1.0f, "%.4e");
       ImGui::InputDouble("n", &jc_n, 0.0f, 1.0f, "%.4f");
       ImGui::InputDouble("C", &jc_C, 0.0f, 1.0f, "%.4f");
@@ -1240,7 +1236,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       DrawJohnsonCookPlots(*this);
     }
 
-    if (item_current == _GMT_) {
+    if (m_selected_model == _GMT_) {
       ImGui::InputDouble("n1", &gmt_n1, 0.0f, 1.0f, "%.4e");
       ImGui::InputDouble("n2", &gmt_n2, 0.0f, 1.0f, "%.4e");
       ImGui::InputDouble("C1", &gmt_C1, 0.0f, 1.0f, "%.4e");
@@ -1257,7 +1253,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       DrawGMTPlots(*this);
     }
 
-    if (item_current == HENSEL_SPITTEL_1) {
+    if (m_selected_model == HENSEL_SPITTEL_1) {
       ImGui::InputDouble("A (stress units)", &hs_A, 0.0, 1.0, "%.6e");
       ImGui::InputDouble("m1", &hs_m1, 0.0, 1.0, "%.6e");
       ImGui::InputDouble("m2", &hs_m2, 0.0, 1.0, "%.6e");
@@ -1275,7 +1271,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
         ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", m_hs_validation_error.c_str());
     }
 
-    if (item_current == TABULATED) {
+    if (m_selected_model == TABULATED) {
       ImGui::InputText("CSV Path", m_tabulated_csv_path.data(), m_tabulated_csv_path.size());
       ImGui::SameLine();
       if (ImGui::Button("Browse...")) {
@@ -1449,7 +1445,6 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
   }
 
   if (ImGui::Button("Ok")) {
-    m_selected_model = item_current;
     const auto finite_ordered = [](double lo, double hi) { return std::isfinite(lo) && std::isfinite(hi) && lo <= hi; };
     const double hs_emin = std::max(m_strain_range_min, 1.0e-8);
     const double hs_rmin = std::max(m_strain_rate_range_min, 1.0e-8);
