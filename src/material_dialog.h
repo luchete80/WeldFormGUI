@@ -31,7 +31,7 @@ public Dialog{
   int m_selected_model; //PLASTIC
   
   Plastic_ *m_pl = nullptr;
-  void InitFromMaterial(Material_* mat);
+  void InitFromMaterial(const Material_* mat);
   
   //// TO EDIT INTENALLY WHEN OPEN
   double bilinear_sy0;
@@ -56,6 +56,13 @@ public Dialog{
   double gmt_n1, gmt_n2, gmt_m1, gmt_m2, gmt_I1, gmt_I2;
   double hs_A = 1.0, hs_m1 = 0.0, hs_m2 = 0.0, hs_m3 = 0.0, hs_m4 = 0.0;
   std::string m_hs_validation_error;
+  std::array<char, 256> m_catalog_filter = {};
+  std::string m_catalog_filename;
+  std::string m_catalog_error;
+  int m_catalog_selection = -1;
+  bool m_catalog_material_applied = false;
+  bool m_catalog_damage_configured = false;
+  double m_catalog_thermal_expansion = 0.0;
   std::array<char, 512> m_tabulated_csv_path = {};
   std::string m_tabulated_csv_error;
   bool m_tabulated_export_csv_reference = false;

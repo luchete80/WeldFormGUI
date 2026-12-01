@@ -68,6 +68,54 @@ int main(){
   Material_Db db2; require(db2.loadFromJson(dbfile.string()),"database load"); require(db2.getAll().size()==1&&db2.getAll()[0]->hs_m4==-.04,"database HS roundtrip");
   json dbbad={{"Materials",json::array({{{"plastic_model",HENSEL_SPITTEL_1},{"plastic_constants",{1.,2.,3.,4.,5.}},{"strRange",json::array()}}})}};
   writeJson(dir/"bad_db.json",dbbad); Material_Db badDb; require(!badDb.loadFromJson((dir/"bad_db.json").string()),"database rejects malformed range");
+
+  const auto catalogPath = dir / "catalog.json";
+  auto catalog = json::array({
+    {{"name", "Elastic sample"}, {"grade", "E1"}, {"source", "Test fixture"},
+     {"density0", 2700.0}, {"youngsModulus", 70e9}, {"poissonsRatio", .33}},
+    {{"name", "Calibrated sample"}, {"density0", 7800.0}, {"youngsModulus", 210e9},
+     {"poissonsRatio", .3}, {"type", "HenselSpittel1"}, {"const", {120., .01, .2, .03, -.04}},
+     {"strRange", {.5, .5}}, {"strdotRange", {2., 2.}}, {"tempRange", {-10., -10.}}},
+  });
+  writeJson(catalogPath, catalog);
+  Material_Db library;
+  require(library.loadFromJson(catalogPath.string()), "load a top-level catalog array");
+  require(library.getAll().size() == 2, "load both catalog entries");
+  const auto &metadata = library.getMetadata(0);
+  require(metadata.name == "Elastic sample" && metadata.grade == "E1" && metadata.source == "Test fixture",
+          "catalog selector metadata");
+  const auto *elastic = library.getAll()[0];
+  require(elastic->getDensityConstant() == 2700.0 && elastic->Elastic().E() == 70e9 &&
+          elastic->Elastic().nu() == .33, "catalog elastic properties");
+  const auto *calibrated = library.getAll()[1];
+  require(calibrated->hs_m4 == -.04 && calibrated->T_min == -10. &&
+          calibrated->T_max == -10., "catalog coefficients and equal bounds");
+  catalog[1]["const"][0] = 0.;
+  writeJson(catalogPath, catalog);
+  require(!library.loadFromJson(catalogPath.string()), "reject a malformed entry in a catalog array");
+  require(library.getAll().size() == 2 && library.getAll()[1]->hs_A == 120.,
+          "rejected catalog leaves the previous catalog intact");
+  std::ofstream(catalogPath) << "[] trailing content";
+  require(!library.loadFromJson(catalogPath.string()) && library.getAll().size() == 2,
+          "reject trailing content without replacing the catalog");
+  Model catalogProject;
+  auto *projectMaterial = new Material_(*calibrated);
+  projectMaterial->m_plastic = calibrated->getPlastic()->clone();
+  catalogProject.addMaterial(projectMaterial);
+  writeJson(catalogPath, json::array());
+  require(library.loadFromJson(catalogPath.string()) && library.getAll().empty(),
+          "empty array clears the catalog");
+  const auto catalogProjectPath = dir / "catalog_copy.wfmodel";
+  require(ModelWriter(catalogProject).writeToFile(catalogProjectPath.string()), "save catalog copy in project");
+  Model reopenedCatalogProject;
+  require(ModelReader(&reopenedCatalogProject).readFromFile(catalogProjectPath.string()), "reopen catalog copy");
+  require(reopenedCatalogProject.getMaterial(0)->Elastic().E() == 210e9 &&
+          reopenedCatalogProject.getMaterial(0)->hs_m4 == -.04, "reopened copy preserves catalog values");
+  const auto catalogInputPath = dir / "catalog_copy.wfinput";
+  require(InputWriter(&reopenedCatalogProject).writeToFile(catalogInputPath.string()), "export catalog copy");
+  const auto exportedCatalogCopy = json::parse(std::ifstream(catalogInputPath))["Materials"][0];
+  require(exportedCatalogCopy["youngsModulus"] == 210e9 && exportedCatalogCopy["const"][4] == -.04,
+          "solver export preserves catalog values");
   std::cout<<"HenselSpittel material IO checks passed\n"; return 0;
  } catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }

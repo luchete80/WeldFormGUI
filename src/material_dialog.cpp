@@ -27,6 +27,82 @@ using namespace std;
 namespace {
 
 constexpr const char *kTabulatedMaterialCsvDialogId = "ChooseFileDlgMaterialCsv";
+constexpr const char *kMaterialCatalogDialogId = "ChooseFileDlgMaterialCatalog";
+
+std::string Lowercase(std::string text) {
+  std::transform(text.begin(), text.end(), text.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return text;
+}
+
+bool DrawMaterialCatalog(MaterialDialog &dialog, Material_Db &catalog) {
+  if (ImGui::CollapsingHeader("Material library")) {
+    if (ImGui::Button("Open catalog JSON...")) {
+      ImGuiFileDialog::Instance()->OpenDialog(kMaterialCatalogDialogId,
+          "Open material catalog", ".json,.JSON", ".");
+    }
+    if (!dialog.m_catalog_error.empty())
+      ImGui::TextWrapped("%s", dialog.m_catalog_error.c_str());
+
+    const auto &materials = catalog.getAll();
+    if (materials.empty() && !dialog.m_catalog_filename.empty())
+      ImGui::TextDisabled("The catalog is empty.");
+    if (!materials.empty()) {
+      if (ImGui::InputTextWithHint("##catalogFilter", "Search name or grade",
+                                   dialog.m_catalog_filter.data(), dialog.m_catalog_filter.size()))
+        dialog.m_catalog_selection = -1;
+      const auto filter = Lowercase(dialog.m_catalog_filter.data());
+      if (ImGui::BeginListBox("##catalogMaterials", ImVec2(-1, ImGui::GetTextLineHeightWithSpacing() * 5))) {
+        bool has_matches = false;
+        for (size_t index = 0; index < materials.size(); ++index) {
+          const auto &info = catalog.getMetadata(index);
+          std::string label = info.name;
+          if (!info.grade.empty())
+            label += label.empty() ? info.grade : " (" + info.grade + ")";
+          if (label.empty())
+            label = "Material " + std::to_string(index + 1);
+          if (Lowercase(label).find(filter) == std::string::npos)
+            continue;
+          has_matches = true;
+          ImGui::PushID(static_cast<int>(index));
+          if (ImGui::Selectable(label.c_str(), dialog.m_catalog_selection == static_cast<int>(index)))
+            dialog.m_catalog_selection = static_cast<int>(index);
+          ImGui::PopID();
+        }
+        if (!has_matches)
+          ImGui::TextDisabled("No matching materials.");
+        ImGui::EndListBox();
+      }
+      const auto selection = static_cast<size_t>(dialog.m_catalog_selection);
+      if (selection < materials.size()) {
+        const auto &info = catalog.getMetadata(selection);
+        static const char *const models[] = {
+            "Elastic", "Bilinear", "Hollomon", "Johnson Cook", "GMT", "Sinh", "Tabulated", "Hensel-Spittel 1"
+        };
+        const auto *material = materials[selection];
+        const auto *plastic = material->getPlastic();
+        const int model = plastic ? plastic->getType() : NONE;
+        if (model >= 0 && model < IM_ARRAYSIZE(models))
+          ImGui::TextUnformatted(models[model]);
+        if (!info.source.empty())
+          ImGui::TextWrapped("Source: %s", info.source.c_str());
+        if (ImGui::Button("Use as base")) {
+          dialog.InitFromMaterial(material);
+          dialog.m_hs_validation_error.clear();
+          dialog.m_strain_rate_range_min = material->er_min;
+          dialog.m_strain_rate_range_max = material->er_max;
+          dialog.m_temperature_range_min = material->T_min;
+          dialog.m_temperature_range_max = material->T_max;
+          dialog.m_catalog_material_applied = true;
+          dialog.m_catalog_damage_configured = material->johnsonCookDamageConfigured;
+          dialog.m_catalog_thermal_expansion = material->exp_T;
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
 
 constexpr int kMaterialCurveSamples = 256;
 
@@ -889,7 +965,7 @@ void DrawTabulatedPlots(const MaterialDialog &dialog) {
 
 }  // namespace
 
-void MaterialDialog::InitFromMaterial(Material_* mat) {
+void MaterialDialog::InitFromMaterial(const Material_* mat) {
   if (m_pl != nullptr) {
     delete m_pl;
     m_pl = nullptr;
@@ -1094,6 +1170,22 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
   if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoDocking)) {
     ImGui::End();
     return;
+  }
+
+  if (mat_db && mat_db->isActive()) {
+    if (DrawMaterialCatalog(*this, *mat_db))
+      item_current = m_selected_model;
+    if (ImGuiFileDialog::Instance()->Display(kMaterialCatalogDialogId, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
+      if (ImGuiFileDialog::Instance()->IsOk()) {
+        const auto filename = ImGuiFileDialog::Instance()->GetFilePathName();
+        if (mat_db->loadFromJson(filename, &m_catalog_error)) {
+          m_catalog_filename = filename;
+          m_catalog_selection = -1;
+          m_catalog_filter[0] = '\0';
+        }
+      }
+      ImGuiFileDialog::Instance()->Close();
+    }
   }
 
   ImGui::InputDouble("Density", &m_density_const, 0.0f, 1.0f, "%.4f");
@@ -1390,7 +1482,8 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       mat->setDensityConstant(m_density_const);
       mat->elastic_m = Elastic_(m_elastic_const, m_poisson_const);
       mat->yieldStress0 = m_yield_stress0;
-      mat->johnsonCookDamageConfigured = mat->johnsonCookDamageConfigured || m_jc_damage_enabled;
+      mat->johnsonCookDamageConfigured = mat->johnsonCookDamageConfigured || m_jc_damage_enabled ||
+                                          (m_catalog_material_applied && m_catalog_damage_configured);
       mat->johnsonCookDamageEnabled = m_jc_damage_enabled;
       mat->johnsonCookDamageCoupled = m_jc_damage_coupled;
       mat->johnsonCookDamageD1 = m_jc_damage_D1; mat->johnsonCookDamageD2 = m_jc_damage_D2;
@@ -1409,7 +1502,9 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       mat->T_min = m_temperature_range_min;
       mat->T_max = m_temperature_range_max;
 
-      if (m_thermal_coupling) {
+      if (m_catalog_material_applied)
+        mat->exp_T = m_catalog_thermal_expansion;
+      if (m_thermal_coupling || m_catalog_material_applied) {
         mat->cp_T = m_cp_T;
         mat->k_T = m_k_T;
       } else {
@@ -1562,6 +1657,10 @@ Material_ ShowCreateMaterialDialog(bool* p_open, MaterialDialog *matdlg, bool *c
     }
   }
 
+  if (p_open && !*p_open && matdlg->m_catalog_material_applied) {
+    matdlg->m_catalog_material_applied = false;
+    matdlg->m_initiated = false;
+  }
   return ret;
 }
 
