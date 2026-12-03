@@ -12,6 +12,7 @@
 
 #include "BoundaryCondition.h"
 #include "InitialCondition.h"
+#include "Section.h"
 
 class Element;
 struct Node;
@@ -131,6 +132,23 @@ public:
   Material_* getMaterial (const int &m){return m_mat[m];}
   void addMaterial(Material_*m){m_mat.push_back(m);} //Existent material
   int getMaterialCount(){return m_mat.size();}
+  // Remove an unused material entry while preserving the meaning of section
+  // references to later entries. A material assigned to any section cannot
+  // be removed until that assignment is changed.
+  bool delMaterial(const int materialIndex) {
+    if (materialIndex < 0 || materialIndex >= static_cast<int>(m_mat.size()))
+      return false;
+    for (Section* section : m_section) {
+      if (section != nullptr && section->getMaterialIndex() == materialIndex)
+        return false;
+    }
+    m_mat.erase(m_mat.begin() + materialIndex);
+    for (Section* section : m_section) {
+      if (section != nullptr && section->getMaterialIndex() > materialIndex)
+        section->setMaterialIndex(section->getMaterialIndex() - 1);
+    }
+    return true;
+  }
   Section* getSection(const int &s){return m_section[s];}
   int getSectionCount(){return m_section.size();}
   void addSection(Section* section){m_section.push_back(section);}

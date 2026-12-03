@@ -7184,10 +7184,8 @@ void Editor::drawGui() {
 	          {
 	            //cout << "Model part count "<<m_model->getPartCount()<<endl;
 	            if (part_tree_double_clicked){                
-              m_show_mat_dlg_edit = true;
-              //selected_mat = m_mats[i];
-              selected_mat = m_model->getMaterial(i);
-              m_matdlg.InitFromMaterial(selected_mat); //In order to create a temp to plastic
+              m_show_prt_dlg_edit = true;
+              selected_prt = treePart;
             }
 
 	              ImGui::SameLine();
@@ -7934,13 +7932,13 @@ void Editor::drawGui() {
             ImGui::EndPopup();
           }
           if (open_){
+          int materialToDelete = -1;
           for (int i = 0; i < m_model->getMaterialCount(); i++)
           {
             if (expand_model_tree_once || i == 0)
               ImGui::SetNextItemOpen(true, expand_model_tree_once ? ImGuiCond_Always : ImGuiCond_Once);
 
-            if (ImGui::TreeNode((void*)(intptr_t)i, "Material %d", i))
-            {
+            const bool materialOpen = ImGui::TreeNode((void*)(intptr_t)i, "Material %d", i);
               if (ImGui::IsMouseDoubleClicked(0) && ImGui::IsItemHovered()){                
                 m_show_mat_dlg_edit = true;
                 selected_mat = m_model->getMaterial(i);
@@ -7953,11 +7951,41 @@ void Editor::drawGui() {
                   selected_mat = m_model->getMaterial(i);
                   m_matdlg.InitFromMaterial(selected_mat);
                 }
+                if (ImGui::MenuItem("Delete")) {
+                  materialToDelete = i;
+                }
                 ImGui::EndPopup();
-              }                    
+              }
+              if (materialOpen) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton("button")) {}
                 ImGui::TreePop();
+            }
+          }
+          if (materialToDelete >= 0) {
+            Material_* removedMaterial = m_model->getMaterial(materialToDelete);
+            if (m_model->delMaterial(materialToDelete)) {
+              m_mats.erase(std::remove(m_mats.begin(), m_mats.end(), removedMaterial), m_mats.end());
+              if (selected_mat == removedMaterial) {
+                selected_mat = nullptr;
+                m_show_mat_dlg_edit = false;
+              }
+              markActiveModelDirty();
+              if (materialToDelete == 0) {
+                m_material_tree_message = m_model->getMaterialCount() > 0
+                  ? "Material 0 deleted; the next material is now the effective material."
+                  : "Material 0 deleted; this model has no effective material. Add a material before solving.";
+              } else {
+                m_material_tree_message = "Material deleted. Section assignments to later materials were updated.";
+              }
+            } else {
+              m_material_tree_message = "Cannot delete this material while a section is assigned to it.";
+            }
+          }
+          if (!m_material_tree_message.empty()) {
+            ImGui::TextWrapped("%s", m_material_tree_message.c_str());
+            if (ImGui::SmallButton("Dismiss material message")) {
+              m_material_tree_message.clear();
             }
           }
              ImGui::TreePop();
@@ -9871,7 +9899,7 @@ void Editor::drawGui() {
 
   //if (m_show_job_dlg) {job = ShowCreateJobDialog(&m_show_job_dlg, &m_jobdlg, &create_new_job);}
   if (m_show_mat_dlg_edit) {
-    if (ShowEditMaterialDialog(&m_show_mat_dlg_edit, &m_matdlg, selected_mat)) {
+    if (ShowEditMaterialDialog(&m_show_mat_dlg_edit, &m_matdlg, selected_mat, &m_mat_db)) {
       markActiveModelDirty();
     }
   }

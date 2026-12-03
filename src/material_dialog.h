@@ -93,7 +93,7 @@ public Dialog{
 //Returns true if NEW material is created or if changes are saved, if no
 //if no material is created, pointer is null
 Material_ ShowCreateMaterialDialog(bool* p_open, MaterialDialog *, bool* ret, Material_Db * = nullptr);
-bool ShowEditMaterialDialog(bool* p_open, MaterialDialog *, Material_ *);
+bool ShowEditMaterialDialog(bool* p_open, MaterialDialog *, Material_ *, Material_Db *);
 
 
 #endif

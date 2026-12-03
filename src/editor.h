@@ -410,6 +410,7 @@ protected:
   float m_rotation;
   
   std::vector <Material_*> m_mats;
+  std::string m_material_tree_message;
   std::vector <Job *> m_jobs;
   
   Model *m_model;

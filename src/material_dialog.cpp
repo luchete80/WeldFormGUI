@@ -1437,14 +1437,7 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
     ImGuiFileDialog::Instance()->Close();
   }
 
-  if (ImGui::Button("Save to Database")) {
-    if (mat != nullptr && mat_db != nullptr && mat_db->isActive()) {
-      mat_db->addMaterial(mat);
-      mat_db->saveToJson("materials_db.json");
-    }
-  }
-
-  if (ImGui::Button("Ok")) {
+  if (ImGui::Button(mat ? "Apply" : "Ok")) {
     const auto finite_ordered = [](double lo, double hi) { return std::isfinite(lo) && std::isfinite(hi) && lo <= hi; };
     const double hs_emin = std::max(m_strain_range_min, 1.0e-8);
     const double hs_rmin = std::max(m_strain_rate_range_min, 1.0e-8);
@@ -1483,8 +1476,9 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       mat->setDensityConstant(m_density_const);
       mat->elastic_m = Elastic_(m_elastic_const, m_poisson_const);
       mat->yieldStress0 = m_yield_stress0;
-      mat->johnsonCookDamageConfigured = mat->johnsonCookDamageConfigured || m_jc_damage_enabled ||
-                                          (m_catalog_material_applied && m_catalog_damage_configured);
+      mat->johnsonCookDamageConfigured = m_catalog_material_applied
+          ? (m_catalog_damage_configured || m_jc_damage_enabled)
+          : (mat->johnsonCookDamageConfigured || m_jc_damage_enabled);
       mat->johnsonCookDamageEnabled = m_jc_damage_enabled;
       mat->johnsonCookDamageCoupled = m_jc_damage_coupled;
       mat->johnsonCookDamageD1 = m_jc_damage_D1; mat->johnsonCookDamageD2 = m_jc_damage_D2;
@@ -1503,12 +1497,24 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
       mat->T_min = m_temperature_range_min;
       mat->T_max = m_temperature_range_max;
 
+      // A model switch must not leave a previous flow table attached to the
+      // material. The table branch below repopulates these fields when selected.
+      if (m_selected_model != TABULATED) {
+        mat->tabulated_enabled = false;
+        mat->tabulated_export_csv_reference = false;
+        mat->tableCsvPath.clear();
+        mat->tabulatedStrainGrid.clear();
+        mat->tabulatedRateGrid.clear();
+        mat->tabulatedTemperatureGrid.clear();
+        mat->tabulatedStressValues.clear();
+      }
+
       if (m_catalog_material_applied)
         mat->exp_T = m_catalog_thermal_expansion;
       if (m_thermal_coupling || m_catalog_material_applied) {
         mat->cp_T = m_cp_T;
         mat->k_T = m_k_T;
-      } else {
+      } else if (mat == m_temp_mat) {
         mat->cp_T = 0.0;
         mat->k_T = 0.0;
       }
@@ -1594,10 +1600,12 @@ void MaterialDialog::Draw(const char* title, bool* p_open, Material_ *mat, Mater
         delete mat->m_plastic;
         mat->m_plastic = m_pl ? m_pl->clone() : nullptr;
         mat->m_isplastic = (mat->m_plastic != nullptr);
+        mat->Material_model = m_selected_model;
       } else {
         delete mat->m_plastic;
         mat->m_plastic = nullptr;
         mat->m_isplastic = false;
+        mat->Material_model = NONE;
       }
     }
   }
@@ -1658,15 +1666,24 @@ Material_ ShowCreateMaterialDialog(bool* p_open, MaterialDialog *matdlg, bool *c
     }
   }
 
-  if (p_open && !*p_open && matdlg->m_catalog_material_applied) {
+  if (p_open && !*p_open) {
     matdlg->m_catalog_material_applied = false;
+    matdlg->m_catalog_damage_configured = false;
+    matdlg->m_catalog_thermal_expansion = 0.0;
     matdlg->m_initiated = false;
   }
   return ret;
 }
 
-bool ShowEditMaterialDialog(bool* p_open, MaterialDialog *matdlg, Material_ *mat) {
+bool ShowEditMaterialDialog(bool* p_open, MaterialDialog *matdlg, Material_ *mat, Material_Db *mat_db) {
   ImGui::SetNextWindowSize(ImVec2(760, 900), ImGuiCond_FirstUseEver);
-  matdlg->Draw("MaterialDlg", p_open, mat);
-  return true;
+  matdlg->Draw("MaterialDlg", p_open, mat, mat_db);
+  const bool applied = matdlg->isMaterialCreated();
+  if (p_open && !*p_open) {
+    matdlg->m_catalog_material_applied = false;
+    matdlg->m_catalog_damage_configured = false;
+    matdlg->m_catalog_thermal_expansion = 0.0;
+    matdlg->m_initiated = false;
+  }
+  return applied;
 }
