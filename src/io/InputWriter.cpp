@@ -735,7 +735,7 @@ bool InputWriter::writeToFile(std::string fname) {
   cont["unilateralDiagnosticTrackedPoints"] = contact.unilateralDiagnosticTrackedPoints;
   cont["frictionModel"] = contact.frictionModel;
   cont["fricCoeffStatic"] = contact.fricCoeffStatic;
-  if (contact.frictionModel == "coulomb_tresca")
+  if (contact.frictionModel == "coulomb" || contact.frictionModel == "coulomb_tresca")
     cont["coulombCoefficient"] = contact.coulombCoefficient;
   cont["frictionRegularizationVelocity"] = contact.frictionRegularizationVelocity;
   cont["gapPenaltyScale"] = contact.gapPenaltyScale;
@@ -1098,7 +1098,7 @@ bool InputWriter::writeImplicitToFile(std::string fname) {
     {"penaltyFactor", contact.penaltyFactor},
     {"useGapPenalty", contact.useGapPenalty}
   });
-  if (contact.frictionModel == "coulomb_tresca")
+  if (contact.frictionModel == "coulomb" || contact.frictionModel == "coulomb_tresca")
     m_json["Contact"][0]["coulombCoefficient"] = contact.coulombCoefficient;
   appendNodeSets(m_json, m_model);
 

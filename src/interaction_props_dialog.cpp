@@ -57,11 +57,16 @@ void InteractionPropsDialog::Draw()
   contact.unilateralDiagnosticTrackedPoints =
       std::max(0, std::min(64, contact.unilateralDiagnosticTrackedPoints));
   ImGui::EndDisabled();
-  const char* frictionModes[] = {"shear", "shear/coulomb"};
-  int frictionMode = contact.frictionModel == "coulomb_tresca" ? 1 : 0;
-  if (ImGui::Combo("Friction model", &frictionMode, frictionModes, 2))
-    contact.frictionModel = frictionMode == 1 ? "coulomb_tresca" : "shear";
-  if (frictionMode == 1)
+  const char* frictionModes[] = {"shear", "shear/coulomb", "Coulomb (MINI3D)"};
+  const char* frictionKeys[] = {"shear", "coulomb_tresca", "coulomb"};
+  int frictionMode = 0;
+  for (int i = 1; i < IM_ARRAYSIZE(frictionKeys); ++i) {
+    if (contact.frictionModel == frictionKeys[i])
+      frictionMode = i;
+  }
+  if (ImGui::Combo("Friction model", &frictionMode, frictionModes, IM_ARRAYSIZE(frictionModes)))
+    contact.frictionModel = frictionKeys[frictionMode];
+  if (frictionMode != 0)
     ImGui::InputDouble("Coulomb friction coeff", &contact.coulombCoefficient, 0.01, 0.1, "%.4f");
   ImGui::InputDouble("Static Friction", &contact.fricCoeffStatic, 0.01, 0.1, "%.4f");
   ImGui::InputDouble("Friction Reg. Vel. (implicit solver)",

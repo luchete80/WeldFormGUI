@@ -218,7 +218,8 @@ bool ModelWriter::writeToFile(std::string fname){
     {"penaltyFactor", m_model.contactProps().penaltyFactor},
     {"useGapPenalty", m_model.contactProps().useGapPenalty}
   });
-  if (m_model.contactProps().frictionModel == "coulomb_tresca")
+  if (m_model.contactProps().frictionModel == "coulomb" ||
+      m_model.contactProps().frictionModel == "coulomb_tresca")
     m_json["Contact"][0]["coulombCoefficient"] = m_model.contactProps().coulombCoefficient;
   
   //SHOULD BE AT SPH

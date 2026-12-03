@@ -484,28 +484,32 @@ void testFrictionModels(const fs::path& directory)
   require(reader.readFromFile(source.string()), "friction source should load");
   InputWriter reusedInputWriter(&model);
   ModelWriter reusedModelWriter(model);
-  const fs::path reusedCombinedInput = directory / "reused_combined.wfinput";
-  const fs::path reusedShearInput = directory / "reused_shear.wfinput";
-  const fs::path reusedCombinedModel = directory / "reused_combined.wfmodel";
-  const fs::path reusedShearModel = directory / "reused_shear.wfmodel";
-  model.contactProps().frictionModel = "coulomb_tresca";
-  require(reusedInputWriter.writeToFile(reusedCombinedInput.string()), "reused input writer combined output should write");
-  require(reusedModelWriter.writeToFile(reusedCombinedModel.string()), "reused model writer combined output should write");
-  model.contactProps().frictionModel = "shear";
-  require(reusedInputWriter.writeToFile(reusedShearInput.string()), "reused input writer shear output should write");
-  require(reusedModelWriter.writeToFile(reusedShearModel.string()), "reused model writer shear output should write");
-  require(readJson(reusedCombinedInput)["Contact"][0].contains("coulombCoefficient"),
-          "reused input writer must emit Coulomb coefficient in combined mode");
-  require(!readJson(reusedShearInput)["Contact"][0].contains("coulombCoefficient"),
-          "reused input writer must clear Coulomb coefficient in shear mode");
-  require(readJson(reusedCombinedModel)["Contact"][0].contains("coulombCoefficient"),
-          "reused project writer must emit Coulomb coefficient in combined mode");
-  require(!readJson(reusedShearModel)["Contact"][0].contains("coulombCoefficient"),
-          "reused project writer must clear Coulomb coefficient in shear mode");
-  for (const std::string mode : {"shear", "coulomb_tresca"}) {
+  for (const std::string mode : {"coulomb_tresca", "coulomb"}) {
+    const fs::path coulombInput = directory / ("reused_" + mode + ".wfinput");
+    const fs::path shearInput = directory / "reused_shear.wfinput";
+    const fs::path coulombModel = directory / ("reused_" + mode + ".wfmodel");
+    const fs::path shearModel = directory / "reused_shear.wfmodel";
+    model.contactProps().frictionModel = mode;
+    require(reusedInputWriter.writeToFile(coulombInput.string()), "reused input writer should write Coulomb mode");
+    require(reusedModelWriter.writeToFile(coulombModel.string()), "reused project writer should write Coulomb mode");
+    model.contactProps().frictionModel = "shear";
+    require(reusedInputWriter.writeToFile(shearInput.string()), "reused input writer should write shear mode");
+    require(reusedModelWriter.writeToFile(shearModel.string()), "reused project writer should write shear mode");
+    require(readJson(coulombInput)["Contact"][0].contains("coulombCoefficient"),
+            "reused input writer must emit Coulomb coefficient in Coulomb-based modes");
+    require(!readJson(shearInput)["Contact"][0].contains("coulombCoefficient"),
+            "reused input writer must clear Coulomb coefficient in shear mode");
+    require(readJson(coulombModel)["Contact"][0].contains("coulombCoefficient"),
+            "reused project writer must emit Coulomb coefficient in Coulomb-based modes");
+    require(!readJson(shearModel)["Contact"][0].contains("coulombCoefficient"),
+            "reused project writer must clear Coulomb coefficient in shear mode");
+  }
+  for (const std::string mode : {"shear", "coulomb_tresca", "coulomb"}) {
+    const bool usesCoulomb = mode != "shear";
+    const double expectedCoefficient = usesCoulomb ? 0.42 : 0.3;
     model.contactProps().frictionModel = mode;
     model.contactProps().fricCoeffStatic = 0.5;
-    model.contactProps().coulombCoefficient = 0.3;
+    model.contactProps().coulombCoefficient = 0.42;
     for (bool implicit : {false, true}) {
       model.getStep(0)->setStepType(implicit ? ImplicitStep : ExplicitStep);
       const fs::path output = directory / (mode + (implicit ? "_implicit" : "_explicit") + ".wfinput");
@@ -514,16 +518,16 @@ void testFrictionModels(const fs::path& directory)
       const json contact = readJson(output)["Contact"][0];
       require(contact["frictionModel"] == mode && contact["fricCoeffStatic"] == 0.5,
               "both input writers must preserve friction model and static friction");
-      require((mode == "coulomb_tresca") == contact.contains("coulombCoefficient"),
-              "input writers must only emit Coulomb coefficient for combined friction");
-      if (mode == "coulomb_tresca")
-        require(contact["coulombCoefficient"] == 0.3, "combined friction must preserve Coulomb coefficient");
+      require(usesCoulomb == contact.contains("coulombCoefficient"),
+              "input writers must emit Coulomb coefficient only for Coulomb-based modes");
+      if (usesCoulomb)
+        require(contact["coulombCoefficient"] == expectedCoefficient, "Coulomb-based modes must preserve the coefficient");
       Model imported;
       InputReader inputReader(&imported);
       require(inputReader.readFromFile(output.string()), "friction input should round-trip");
       require(imported.contactProps().frictionModel == mode &&
                   imported.contactProps().fricCoeffStatic == 0.5 &&
-                  imported.contactProps().coulombCoefficient == 0.3,
+                  imported.contactProps().coulombCoefficient == expectedCoefficient,
               "input reader must preserve friction settings");
     }
     const fs::path output = directory / (mode + ".wfmodel");
@@ -532,16 +536,16 @@ void testFrictionModels(const fs::path& directory)
     const json contact = readJson(output)["Contact"][0];
     require(contact["frictionModel"] == mode && contact["fricCoeffStatic"] == 0.5,
             "project writer must preserve friction model and static friction");
-    require((mode == "coulomb_tresca") == contact.contains("coulombCoefficient"),
-            "project writer must only emit Coulomb coefficient for combined friction");
-    if (mode == "coulomb_tresca")
-      require(contact["coulombCoefficient"] == 0.3, "combined friction must preserve Coulomb coefficient");
+    require(usesCoulomb == contact.contains("coulombCoefficient"),
+            "project writer must emit Coulomb coefficient only for Coulomb-based modes");
+    if (usesCoulomb)
+      require(contact["coulombCoefficient"] == expectedCoefficient, "Coulomb-based modes must preserve the coefficient");
     Model imported;
     ModelReader modelReader(&imported);
     require(modelReader.readFromFile(output.string()), "friction model should round-trip");
     require(imported.contactProps().frictionModel == mode &&
                 imported.contactProps().fricCoeffStatic == 0.5 &&
-                imported.contactProps().coulombCoefficient == 0.3,
+                imported.contactProps().coulombCoefficient == expectedCoefficient,
             "project reader must preserve friction settings");
   }
   for (bool withContact : {false, true}) {
