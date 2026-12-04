@@ -13,6 +13,7 @@
 #include "InitialStatePieceExporter.h"
 
 #include <cmath>
+#include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -1029,7 +1030,11 @@ bool InputWriter::writeImplicitToFile(std::string fname) {
     return false;
   }
 
-  m_json["Configuration"]["Nproc"] = step ? step->m_nproc : 1;
+  m_json["Configuration"]["Nproc"] = step ? std::max(1, step->m_nproc) : 1;
+  if (step != nullptr && step->isImplicit() && m_model->getAnalysisType() == Solid3D &&
+      step->usesRigidViscoplasticImplicitSolver() &&
+      normalizeImplicitSolverType(step->m_implicitType, step->m_implicitFormulation) == "picard")
+    m_json["Configuration"]["LinearSolver"] = step->m_linearSolver == "MUMPS" ? "MUMPS" : "Eigen";
   m_json["Configuration"]["autoTS"] = {
     step ? step->m_autoTS[0] : false,
     step ? step->m_autoTS[1] : false,

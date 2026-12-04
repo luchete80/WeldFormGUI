@@ -13,6 +13,7 @@ struct StepDialog {
   char m_name[128] = "Step-1";
 
   int m_nproc = 1;
+  int m_linearSolver = 0;
   double m_cflFactor = 0.3;
   bool m_autoTS[3] = {false, false, false};
   bool m_kernelGradCorr = false;

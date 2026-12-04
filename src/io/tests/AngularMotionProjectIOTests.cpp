@@ -256,6 +256,8 @@ void testSolverAngularRoundTrip(const fs::path &directory)
   model.setName("angular_solver_case");
   auto *step = new Step();
   step->setStepType(ImplicitStep);
+  step->m_nproc = 4;
+  step->m_linearSolver = "MUMPS";
   step->m_implicitFormulation = ImplicitFormulation::RigidViscoplastic;
   model.addStep(step);
   for (int id : {11, 22}) {
@@ -279,6 +281,9 @@ void testSolverAngularRoundTrip(const fs::path &directory)
   InputWriter writer(&model);
   require(writer.writeToFile(inputPath.string()), "MINI3D angular input should export");
   const json root = readJson(inputPath);
+  require(root.at("Configuration").at("Nproc") == 4 &&
+          root.at("Configuration").at("LinearSolver") == "MUMPS",
+          "thread count and linear solver should export in Configuration");
   require(root.at("Amplitudes").size() == 3, "linear and angular amplitudes must all be exported");
   const auto &first = root.at("BoundaryConditions").at(0);
   require(first.at("amplitudeId") != first.at("angularAmplitudeId"), "linear/angular IDs must not collide");
@@ -291,6 +296,16 @@ void testSolverAngularRoundTrip(const fs::path &directory)
   require(imported.getBC(0)->getAngularAmplitudeTime() == std::vector<double>({0.0, 0.5, 1.0}) &&
           imported.getBC(0)->getRotationCenter().y == 4.0 && imported.getBC(0)->getAngularAmplitudeFactor() == 1.25,
           "angular table, center, and factor should restore independently");
+  require(imported.getStep(0)->m_nproc == 4 && imported.getStep(0)->m_linearSolver == "MUMPS",
+          "thread count and linear solver should import from Configuration");
+  const fs::path projectPath = directory / "angular_solver_options.wfmodel";
+  ModelWriter projectWriter(imported);
+  require(projectWriter.writeToFile(projectPath.string()), "solver options project should save");
+  Model restored;
+  ModelReader projectReader(&restored);
+  require(projectReader.readFromFile(projectPath.string()), "solver options project should load");
+  require(restored.getStep(0)->m_nproc == 4 && restored.getStep(0)->m_linearSolver == "MUMPS",
+          "thread count and linear solver should round-trip through wfmodel");
 }
 
 void testSolverAngularDefaultsAndRejects(const fs::path &directory)

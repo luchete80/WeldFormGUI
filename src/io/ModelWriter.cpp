@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <system_error>
 #include <cmath>
+#include <algorithm>
 #include "Material.h"
 #include "Section.h"
 #include "Geom.h"
@@ -622,7 +623,8 @@ bool ModelWriter::writeToFile(std::string fname){
       jstep["id"] = step->getId();
       jstep["name"] = step->getName();
       jstep["type"] = step->isImplicit() ? "Implicit" : "Explicit";
-      jstep["nproc"] = step->m_nproc;
+      jstep["nproc"] = std::max(1, step->m_nproc);
+      jstep["implicit"]["linearSolver"] = step->m_linearSolver;
       jstep["cflFactor"] = step->m_cflFactor;
       jstep["autoTS"] = {step->m_autoTS[0], step->m_autoTS[1], step->m_autoTS[2]};
       jstep["kernelGradCorr"] = step->m_kernelGradCorr;

@@ -66,6 +66,7 @@ void StepDialog::InitFromStep(Step *step) {
   m_step_type = step->getStepType();
 
   m_nproc = step->m_nproc;
+  m_linearSolver = (step->m_linearSolver == "MUMPS") ? 1 : 0;
   m_cflFactor = step->m_cflFactor;
   for (int i = 0; i < 3; ++i)
     m_autoTS[i] = step->m_autoTS[i];
@@ -162,7 +163,8 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
 
   const bool isImplicit = (m_step_type == ImplicitStep);
 
-  ImGui::InputInt("Nproc", &m_nproc);
+  ImGui::InputInt("Threads", &m_nproc);
+  if (m_nproc < 1) m_nproc = 1;
   if (!isImplicit) {
     ImGui::InputDouble("CFL Factor", &m_cflFactor, 0.0, 1.0, "%.3f");
   }
@@ -229,6 +231,10 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
                      IM_ARRAYSIZE(m_implicit_type) - 1);
         m_implicit_type[IM_ARRAYSIZE(m_implicit_type) - 1] = '\0';
       }
+    }
+    if (is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
+      static const char* linear_solver_items[] = {"Eigen", "MUMPS"};
+      ImGui::Combo("Linear Solver", &m_linearSolver, linear_solver_items, IM_ARRAYSIZE(linear_solver_items));
     }
     ImGui::InputDouble("Vel Tol", &m_velTol, 0.0, 1.0, "%.4g");
     if (is3D)
@@ -325,6 +331,7 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       step->setName(m_name);
       step->setStepType(static_cast<StepType>(m_step_type));
       step->m_nproc = m_nproc;
+      step->m_linearSolver = (m_linearSolver == 1) ? "MUMPS" : "Eigen";
       step->m_cflFactor = m_cflFactor;
       for (int i = 0; i < 3; ++i)
         step->m_autoTS[i] = m_autoTS[i];

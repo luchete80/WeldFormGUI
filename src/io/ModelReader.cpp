@@ -690,7 +690,7 @@ bool ModelReader::readFromFile(const std::string& fname) {
             std::string stepType = jstep.value("type", "Explicit");
             step->setStepType(stepType == "Implicit" ? ImplicitStep : ExplicitStep);
 
-            step->m_nproc = jstep.value("nproc", 1);
+            step->m_nproc = std::max(1, jstep.value("nproc", 1));
             step->m_cflFactor = jstep.value("cflFactor", 0.3);
             if (jstep.contains("autoTS") && jstep["autoTS"].is_array() && jstep["autoTS"].size() == 3) {
                 for (int k = 0; k < 3; ++k)
@@ -734,6 +734,8 @@ bool ModelReader::readFromFile(const std::string& fname) {
                 step->m_implicitFormulation =
                     implicitFormulationFromConfigString(implicit.value("formulation", std::string("rigid_viscoplastic")));
                 step->m_implicitType = implicit.value("type", "Picard");
+                step->m_linearSolver = implicit.value("linearSolver", std::string("Eigen"));
+                if (step->m_linearSolver != "MUMPS") step->m_linearSolver = "Eigen";
                 step->m_velTol = implicit.value("velTol", 5e-2);
                 step->m_bubbleVelTol = implicit.value("bubbleVelTol", step->m_velTol);
                 step->m_pressTol = implicit.value("pressTol", 10.0);

@@ -46,6 +46,8 @@ public:
   bool usesJ2ImplicitSolver() const { return m_implicitFormulation == ImplicitFormulation::J2Elastoplastic; }
 
   int m_nproc = 1;
+  // MINI3D implicit linear solver; legacy projects default to Eigen.
+  std::string m_linearSolver = "Eigen";
   double m_cflFactor = 0.3;
   bool m_autoTS[3] = {false, false, false};
   bool m_kernelGradCorr = false;
