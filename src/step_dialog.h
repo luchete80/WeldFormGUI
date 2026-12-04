@@ -14,6 +14,7 @@ struct StepDialog {
 
   int m_nproc = 1;
   int m_linearSolver = 0;
+  int m_linearSolverStartSteps = 5;
   double m_cflFactor = 0.3;
   bool m_autoTS[3] = {false, false, false};
   bool m_kernelGradCorr = false;

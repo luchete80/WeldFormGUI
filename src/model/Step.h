@@ -48,6 +48,7 @@ public:
   int m_nproc = 1;
   // MINI3D implicit linear solver; legacy projects default to Eigen.
   std::string m_linearSolver = "Eigen";
+  int m_linearSolverStartSteps = 5;
   double m_cflFactor = 0.3;
   bool m_autoTS[3] = {false, false, false};
   bool m_kernelGradCorr = false;

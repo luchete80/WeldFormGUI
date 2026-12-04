@@ -735,7 +735,11 @@ bool ModelReader::readFromFile(const std::string& fname) {
                     implicitFormulationFromConfigString(implicit.value("formulation", std::string("rigid_viscoplastic")));
                 step->m_implicitType = implicit.value("type", "Picard");
                 step->m_linearSolver = implicit.value("linearSolver", std::string("Eigen"));
-                if (step->m_linearSolver != "MUMPS") step->m_linearSolver = "Eigen";
+                if (step->m_linearSolver != "MUMPS" &&
+                    step->m_linearSolver != "BiCGSTAB_ILUT")
+                    step->m_linearSolver = "Eigen";
+                step->m_linearSolverStartSteps = std::max(
+                    0, implicit.value("linearSolverStartSteps", 5));
                 step->m_velTol = implicit.value("velTol", 5e-2);
                 step->m_bubbleVelTol = implicit.value("bubbleVelTol", step->m_velTol);
                 step->m_pressTol = implicit.value("pressTol", 10.0);

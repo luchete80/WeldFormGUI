@@ -66,7 +66,9 @@ void StepDialog::InitFromStep(Step *step) {
   m_step_type = step->getStepType();
 
   m_nproc = step->m_nproc;
-  m_linearSolver = (step->m_linearSolver == "MUMPS") ? 1 : 0;
+  m_linearSolver = step->m_linearSolver == "MUMPS" ? 1 :
+                   step->m_linearSolver == "BiCGSTAB_ILUT" ? 2 : 0;
+  m_linearSolverStartSteps = step->m_linearSolverStartSteps;
   m_cflFactor = step->m_cflFactor;
   for (int i = 0; i < 3; ++i)
     m_autoTS[i] = step->m_autoTS[i];
@@ -233,8 +235,14 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       }
     }
     if (is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
-      static const char* linear_solver_items[] = {"Eigen", "MUMPS"};
-      ImGui::Combo("Linear Solver", &m_linearSolver, linear_solver_items, IM_ARRAYSIZE(linear_solver_items));
+      static const char* linear_solver_items[] = {
+          "Eigen SparseLU", "MUMPS", "BiCGSTAB + ILUT (SparseLU fallback)"};
+      ImGui::Combo("Linear Solver: SparseLU start, then iterative", &m_linearSolver,
+                   linear_solver_items, IM_ARRAYSIZE(linear_solver_items));
+      if (m_linearSolver == 2) {
+        ImGui::InputInt("Initial time steps with SparseLU", &m_linearSolverStartSteps);
+        if (m_linearSolverStartSteps < 0) m_linearSolverStartSteps = 0;
+      }
     }
     ImGui::InputDouble("Vel Tol", &m_velTol, 0.0, 1.0, "%.4g");
     if (is3D)
@@ -331,7 +339,9 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       step->setName(m_name);
       step->setStepType(static_cast<StepType>(m_step_type));
       step->m_nproc = m_nproc;
-      step->m_linearSolver = (m_linearSolver == 1) ? "MUMPS" : "Eigen";
+      step->m_linearSolver = m_linearSolver == 1 ? "MUMPS" :
+                             m_linearSolver == 2 ? "BiCGSTAB_ILUT" : "Eigen";
+      step->m_linearSolverStartSteps = std::max(0, m_linearSolverStartSteps);
       step->m_cflFactor = m_cflFactor;
       for (int i = 0; i < 3; ++i)
         step->m_autoTS[i] = m_autoTS[i];

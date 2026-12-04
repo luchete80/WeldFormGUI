@@ -625,6 +625,8 @@ bool ModelWriter::writeToFile(std::string fname){
       jstep["type"] = step->isImplicit() ? "Implicit" : "Explicit";
       jstep["nproc"] = std::max(1, step->m_nproc);
       jstep["implicit"]["linearSolver"] = step->m_linearSolver;
+      jstep["implicit"]["linearSolverStartSteps"] =
+          std::max(0, step->m_linearSolverStartSteps);
       jstep["cflFactor"] = step->m_cflFactor;
       jstep["autoTS"] = {step->m_autoTS[0], step->m_autoTS[1], step->m_autoTS[2]};
       jstep["kernelGradCorr"] = step->m_kernelGradCorr;

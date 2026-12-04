@@ -1034,7 +1034,15 @@ bool InputWriter::writeImplicitToFile(std::string fname) {
   if (step != nullptr && step->isImplicit() && m_model->getAnalysisType() == Solid3D &&
       step->usesRigidViscoplasticImplicitSolver() &&
       normalizeImplicitSolverType(step->m_implicitType, step->m_implicitFormulation) == "picard")
-    m_json["Configuration"]["LinearSolver"] = step->m_linearSolver == "MUMPS" ? "MUMPS" : "Eigen";
+    m_json["Configuration"]["LinearSolver"] =
+        step->m_linearSolver == "MUMPS" ? "MUMPS" :
+        step->m_linearSolver == "BiCGSTAB_ILUT" ? "BiCGSTAB_ILUT" : "Eigen";
+  if (step != nullptr && step->isImplicit() && m_model->getAnalysisType() == Solid3D &&
+      step->usesRigidViscoplasticImplicitSolver() &&
+      normalizeImplicitSolverType(step->m_implicitType, step->m_implicitFormulation) == "picard" &&
+      step->m_linearSolver == "BiCGSTAB_ILUT")
+    m_json["Configuration"]["LinearSolverStartSteps"] =
+        std::max(0, step->m_linearSolverStartSteps);
   m_json["Configuration"]["autoTS"] = {
     step ? step->m_autoTS[0] : false,
     step ? step->m_autoTS[1] : false,

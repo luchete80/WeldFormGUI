@@ -306,6 +306,36 @@ void testSolverAngularRoundTrip(const fs::path &directory)
   require(projectReader.readFromFile(projectPath.string()), "solver options project should load");
   require(restored.getStep(0)->m_nproc == 4 && restored.getStep(0)->m_linearSolver == "MUMPS",
           "thread count and linear solver should round-trip through wfmodel");
+
+  step->m_linearSolver = "BiCGSTAB_ILUT";
+  step->m_linearSolverStartSteps = 7;
+  const fs::path iterativeInputPath = directory / "angular_solver_bicgstab.wfinput";
+  require(writer.writeToFile(iterativeInputPath.string()),
+          "MINI3D BiCGSTAB input should export");
+  const json iterativeRoot = readJson(iterativeInputPath);
+  require(iterativeRoot.at("Configuration").at("LinearSolver") == "BiCGSTAB_ILUT",
+          "BiCGSTAB backend should export in Configuration");
+  require(iterativeRoot.at("Configuration").at("LinearSolverStartSteps") == 7,
+          "SparseLU start steps should export in Configuration");
+  Model iterativeImported;
+  InputReader iterativeReader(&iterativeImported);
+  require(iterativeReader.readFromFile(iterativeInputPath.string()),
+          "MINI3D BiCGSTAB input should import");
+  require(iterativeImported.getStep(0)->m_linearSolver == "BiCGSTAB_ILUT",
+          "BiCGSTAB backend should import from Configuration");
+  require(iterativeImported.getStep(0)->m_linearSolverStartSteps == 7,
+          "SparseLU start steps should import from Configuration");
+  const fs::path iterativeProjectPath = directory / "angular_solver_bicgstab.wfmodel";
+  ModelWriter iterativeProjectWriter(iterativeImported);
+  require(iterativeProjectWriter.writeToFile(iterativeProjectPath.string()),
+          "BiCGSTAB solver project should save");
+  Model iterativeRestored;
+  ModelReader iterativeProjectReader(&iterativeRestored);
+  require(iterativeProjectReader.readFromFile(iterativeProjectPath.string()),
+          "BiCGSTAB solver project should load");
+  require(iterativeRestored.getStep(0)->m_linearSolver == "BiCGSTAB_ILUT" &&
+          iterativeRestored.getStep(0)->m_linearSolverStartSteps == 7,
+          "BiCGSTAB backend and SparseLU start steps should round-trip through wfmodel");
 }
 
 void testSolverAngularDefaultsAndRejects(const fs::path &directory)
