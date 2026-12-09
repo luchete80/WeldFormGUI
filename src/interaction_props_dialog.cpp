@@ -57,7 +57,7 @@ void InteractionPropsDialog::Draw()
   contact.unilateralDiagnosticTrackedPoints =
       std::max(0, std::min(64, contact.unilateralDiagnosticTrackedPoints));
   ImGui::EndDisabled();
-  const char* frictionModes[] = {"shear", "shear/coulomb", "Coulomb (MINI3D)"};
+  const char* frictionModes[] = {"shear", "shear/coulomb", "Coulomb"};
   const char* frictionKeys[] = {"shear", "coulomb_tresca", "coulomb"};
   int frictionMode = 0;
   for (int i = 1; i < IM_ARRAYSIZE(frictionKeys); ++i) {
