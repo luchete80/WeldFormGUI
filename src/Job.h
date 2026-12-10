@@ -6,6 +6,8 @@
 #include <optional>
 #include <nlohmann/json.hpp>
 #include <cstdint>
+#include <array>
+#include <vector>
 
 #include "Dialog.h"
 #include "model/Step.h"
@@ -19,12 +21,28 @@ public:
     Full
   };
 
+  struct PicardSample {
+    double iteration;
+    double velocity;
+    double pressure;
+    double divergence;
+    std::array<double, 3> normalized; // Velocity, pressure, divergence. NaN when unavailable or inactive.
+  };
+
+  struct PicardAttempt {
+    int step;
+    int attempt;
+    bool is3D;
+    bool relativeVelocity;
+    std::vector<PicardSample> samples;
+  };
+
   Job(){}
   Job(std::string );
   virtual void Draw();
   int Run();
   bool Stop();
-  void UpdateOutput(int max_lines = 100);
+  void UpdateOutput(int max_lines = 100, std::vector<PicardAttempt>* picard = nullptr);
   std::string & getPathFile(){return m_path_file;}
   std::string & getLog(){return m_log;  }
   void setPathFile(const std::string &path){m_path_file = path;}

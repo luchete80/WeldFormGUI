@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <deque>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -15,6 +16,8 @@
 #include <vector>
 #include <utility>
 #include <chrono>
+#include <cmath>
+#include <limits>
 
 #ifdef _WIN32
 #include "common/platform/WindowsHeaders.h"
@@ -1076,7 +1079,117 @@ bool Job::Stop(){
   cout << "[Job::Stop] Stopped PID " << pid << " for " << m_path_file << endl;
   return true;
 }
-void Job::UpdateOutput(int max_lines){
+namespace {
+constexpr double unavailablePicardValue = std::numeric_limits<double>::quiet_NaN();
+
+struct PicardCriteria {
+  double velocity = unavailablePicardValue;
+  double pressure = unavailablePicardValue;
+  double divergence = unavailablePicardValue;
+  double warmup = unavailablePicardValue;
+  bool fixedPointVelocity = false;
+};
+
+double picardMetric(const char* line, const char* label) {
+  const char* field = std::strstr(line, label);
+  double value;
+  if (field && std::sscanf(field + std::strlen(label), "%lf", &value) == 1 &&
+      std::isfinite(value))
+    return value;
+  return unavailablePicardValue;
+}
+
+double picardRatio(double metric, double tolerance) {
+  if (!std::isfinite(metric) || metric < 0.0 ||
+      !std::isfinite(tolerance) || tolerance <= 0.0)
+    return unavailablePicardValue;
+  const double ratio = metric / tolerance;
+  return std::isfinite(ratio) ? ratio : unavailablePicardValue;
+}
+
+double picardTolerance3D(double tolerance) {
+  return tolerance <= 0.0 ? 1.0e-8 : tolerance;
+}
+
+void readPicardLine(const char* line, int& step, int& attempt, bool& newAttempt,
+                    PicardCriteria& criteria,
+                    std::vector<Job::PicardAttempt>& history) {
+  if (std::strncmp(line, "Solver params: ", 15) == 0) {
+    criteria.velocity = picardMetric(line, "Solver params: velTol=");
+    criteria.pressure = picardMetric(line, ", pressTol=");
+    criteria.divergence = picardMetric(line, ", divTol=");
+    criteria.warmup = picardMetric(line, ", picardWarmupIter=");
+    criteria.fixedPointVelocity =
+        std::strstr(line, ", picardUseFixedPointResidual=true") != nullptr;
+    return;
+  }
+
+  int stepNumber;
+  int attemptNumber = 1;
+  // Older MINI3D logs omit the attempt number.
+  if (std::sscanf(line, " --- MINI 3D step %d attempt %d", &stepNumber, &attemptNumber) >= 1) {
+    step = stepNumber;
+    attempt = attemptNumber;
+    newAttempt = true;
+    return;
+  }
+  if (std::sscanf(line, " --- PASO %d/", &stepNumber) == 1) {
+    attempt = step == stepNumber ? attempt + 1 : 1;
+    step = stepNumber;
+    newAttempt = true;
+    return;
+  }
+
+  Job::PicardSample sample{};
+  int iteration;
+  bool relativeVelocity = true;
+  const bool is3D = std::sscanf(line, " MINI3D Picard %d:", &iteration) == 1;
+  if (is3D) {
+    if (!std::strstr(line, ", div_l2="))
+      return;
+    relativeVelocity = std::strstr(line, ", dv_rel=") != nullptr;
+    sample.velocity = picardMetric(line, relativeVelocity ? ", dv_rel=" : ": |dv|_inf=");
+    sample.pressure = picardMetric(line, ", dp_rel=");
+    sample.divergence = picardMetric(line, ", div_l2=");
+  } else {
+    if (std::sscanf(line, " Iter %d: dv=%lf, dp=%lf, div(v)=%lf",
+                    &iteration, &sample.velocity, &sample.pressure, &sample.divergence) != 4)
+      return;
+    for (double* value : {&sample.velocity, &sample.pressure, &sample.divergence}) {
+      if (!std::isfinite(*value))
+        *value = std::numeric_limits<double>::quiet_NaN();
+    }
+  }
+  if (iteration < 1)
+    return;
+  sample.iteration = iteration;
+  double velocityCriterion = relativeVelocity ? sample.velocity : unavailablePicardValue;
+  double pressureTolerance = step == 1 ? 1.0
+      : (step > 1 ? criteria.pressure : unavailablePicardValue);
+  double divergenceTolerance = criteria.divergence;
+  if (is3D) {
+    if (criteria.fixedPointVelocity)
+      velocityCriterion = picardMetric(line, ", r_fp_v_rel=");
+    // MINI3D delays the pressure and divergence checks during Picard warmup.
+    const bool checkingPressureAndDivergence = iteration >= criteria.warmup;
+    pressureTolerance = checkingPressureAndDivergence
+        ? picardTolerance3D(criteria.pressure) : unavailablePicardValue;
+    divergenceTolerance = checkingPressureAndDivergence
+        ? picardTolerance3D(criteria.divergence) : unavailablePicardValue;
+  }
+  sample.normalized = {picardRatio(velocityCriterion, criteria.velocity),
+                       picardRatio(sample.pressure, pressureTolerance),
+                       picardRatio(sample.divergence, divergenceTolerance)};
+  if (newAttempt || history.empty() || history.back().is3D != is3D ||
+      sample.iteration <= history.back().samples.back().iteration) {
+    history.push_back({step, attempt, is3D, relativeVelocity, {}});
+    newAttempt = false;
+  }
+  history.back().samples.push_back(sample);
+}
+}
+
+void Job::UpdateOutput(int max_lines, std::vector<PicardAttempt>* picard){
   m_log = "";
 
   const fs::path log_path = getLogFilePath();
@@ -1085,6 +1198,8 @@ void Job::UpdateOutput(int max_lines){
   const fs::path source_path = fs::exists(log_path) ? log_path : early_log_path;
 
   if (!fs::exists(source_path)) {
+    if (picard)
+      picard->clear();
     if (getPid() > 0) {
       m_log = "[Job::Run] Solver started. Waiting for output...\n";
     } else {
@@ -1104,12 +1219,18 @@ void Job::UpdateOutput(int max_lines){
     return;
   }
 
-  int l = 0;
+  std::vector<PicardAttempt> history;
+  int step = 0;
+  int attempt = 0;
+  bool newAttempt = false;
+  PicardCriteria criteria;
   string line;
   std::deque<std::string> last_lines;
   while (getline(file, line)) {
     if (!line.empty() && line.back() == '\r')
       line.pop_back();
+    if (picard && !file.eof())
+      readPicardLine(line.c_str(), step, attempt, newAttempt, criteria, history);
     if (max_lines > 0) {
       last_lines.push_back(line);
       if ((int)last_lines.size() > max_lines)
@@ -1117,14 +1238,14 @@ void Job::UpdateOutput(int max_lines){
     } else {
       m_log += line + "\n";
     }
-    l++;
   }
 
   if (max_lines > 0) {
     for (const auto& buffered_line : last_lines)
       m_log += buffered_line + "\n";
   }
-
+  if (picard && !file.bad())
+    *picard = std::move(history);
 }
 
 void Job::Draw(){

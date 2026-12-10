@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 
+struct ImVec2;
 
 //template  EntityDialog<Job>;
 
@@ -72,10 +73,18 @@ public ObjDialog{
   double m_last_refresh_time;
   int m_max_visible_lines;
   bool m_follow_log;
+  bool m_is_implicit = false;
+  bool m_show_picard = true;
+  bool m_follow_picard = true;
+  int m_picard_plot_mode = 0;
+  int m_picard_attempt = 0;
+  std::vector<Job::PicardAttempt> m_picard_history;
   
   const bool & isEntityCreated()const{return create_entity;}  
   void Draw(const char* title, bool* p_open = NULL,  Job* entity = NULL); 
   void Draw();
+  void RefreshOutput();
+  void DrawPicardConvergence(const ImVec2& monitorPosition, float monitorWidth);
 };
 
 Job ShowCreateJobDialog(bool* p_open, JobDialog *, bool* ret);

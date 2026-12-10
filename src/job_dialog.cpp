@@ -4,6 +4,7 @@
 #include "App.h"
 #include <iostream>
 #include "imgui.h"
+#include "implot.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "ImGuiFileDialog.h"
@@ -13,11 +14,27 @@
 #include <cmath>
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 using namespace std;
 using json = nlohmann::json;
 namespace fs = std::filesystem;
 namespace {
+constexpr double kPicardNormalizedZeroDisplayFloor = 1e-16;
+
+struct NormalizedPicardGetterData {
+  const Job::PicardAttempt* attempt;
+  int metric;
+};
+
+ImPlotPoint normalizedPicardGetter(int index, void* userData) {
+  const auto* data = static_cast<const NormalizedPicardGetterData*>(userData);
+  const auto& sample = data->attempt->samples[static_cast<size_t>(index)];
+  const double value = sample.normalized[static_cast<size_t>(data->metric)];
+  // Keep exact zero visible on the logarithmic axis while preserving NaN gaps.
+  return ImPlotPoint(sample.iteration, std::max(value, kPicardNormalizedZeroDisplayFloor));
+}
+
 std::string modelStem(Model &model) {
   std::string model_name = fs::path(model.getName()).stem().string();
   if (model_name.empty())
@@ -428,27 +445,137 @@ void  JobDialog::Draw(){
   ImGui::End();
 }
 
-void JobShowDialog::Draw(){
-  
-  if (m_job!=nullptr){
-  ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
-  //create_job = false; 
-  if (!ImGui::Begin("Job Progress", nullptr, ImGuiWindowFlags_NoDocking)){
-    ImGui::End();
-    return;
-  }
+void JobShowDialog::RefreshOutput() {
+  m_is_implicit = m_job->isImplicit();
+  if (!m_is_implicit)
+    m_picard_history.clear();
+  m_job->UpdateOutput(m_max_visible_lines, m_is_implicit ? &m_picard_history : nullptr);
+}
 
+void JobShowDialog::DrawPicardConvergence(const ImVec2& monitorPosition, float monitorWidth) {
+  if (!m_is_implicit || !m_show_picard || !m_show)
+    return;
+
+  constexpr float width = 560.0f;
+  const auto* viewport = ImGui::GetMainViewport();
+  const float right = monitorPosition.x + monitorWidth + 8.0f;
+  const float left = monitorPosition.x - width - 8.0f;
+  const float rightEdge = viewport->WorkPos.x + viewport->WorkSize.x;
+  const float x = right + width <= rightEdge ? right : std::max(left, viewport->WorkPos.x);
+  ImGui::SetNextWindowPos(ImVec2(x, monitorPosition.y), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(width, 540.0f), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Picard Convergence", &m_show_picard, ImGuiWindowFlags_NoDocking)) {
+    if (m_picard_history.empty()) {
+      ImGui::TextUnformatted("No Picard iterations in the solver log yet.");
+    } else {
+      ImGui::Checkbox("Follow latest attempt", &m_follow_picard);
+      const char* plotModes[] = {"Three graphs", "Normalized (one graph)"};
+      ImGui::Combo("Plot", &m_picard_plot_mode, plotModes, IM_ARRAYSIZE(plotModes));
+      const int latest = static_cast<int>(m_picard_history.size()) - 1;
+      m_picard_attempt = m_follow_picard ? latest : std::clamp(m_picard_attempt, 0, latest);
+      int selection = m_picard_attempt + 1;
+      if (ImGui::SliderInt("Logged attempt", &selection, 1, latest + 1)) {
+        m_picard_attempt = selection - 1;
+        m_follow_picard = m_picard_attempt == latest;
+      }
+      const auto& attempt = m_picard_history[m_picard_attempt];
+      if (attempt.step > 0)
+        ImGui::Text("Time step %d, attempt %d", attempt.step, attempt.attempt);
+      const auto& first = attempt.samples.front();
+      const int count = static_cast<int>(attempt.samples.size());
+      if (m_picard_plot_mode == 0) {
+        const auto drawMetric = [&](const char* title, const char* units, const double* values) {
+          if (ImPlot::BeginPlot(title, ImVec2(-1.0f, 144.0f), ImPlotFlags_NoLegend)) {
+            ImPlot::SetupAxes("Picard iteration", units, ImPlotAxisFlags_AutoFit,
+                             ImPlotAxisFlags_AutoFit);
+            ImPlot::SetupAxisFormat(ImAxis_Y1, "%.2e");
+            ImPlot::PlotLine(title, &first.iteration, values, count,
+                            {ImPlotProp_Stride, sizeof(Job::PicardSample),
+                             ImPlotProp_Marker, ImPlotMarker_Circle});
+            ImPlot::EndPlot();
+          }
+        };
+        drawMetric("Velocity convergence",
+                   attempt.relativeVelocity ? "Relative change" : "Change (inf norm)",
+                   &first.velocity);
+        drawMetric("Pressure convergence", "Relative change", &first.pressure);
+        drawMetric("Velocity divergence", attempt.is3D ? "L2 norm" : "Average",
+                   &first.divergence);
+      } else {
+        double low = 1.0;
+        double high = 1.0;
+        bool hasRatios = false;
+        for (const auto& sample : attempt.samples) {
+          for (double ratio : sample.normalized) {
+            if (std::isfinite(ratio)) {
+              hasRatios = true;
+              low = std::min(low, std::max(ratio, kPicardNormalizedZeroDisplayFloor));
+              high = std::max(high, ratio);
+            }
+          }
+        }
+        if (!hasRatios) {
+          ImGui::TextUnformatted("No tolerance ratios available for this attempt.");
+        } else {
+          ImGui::TextUnformatted("Gaps indicate inactive criteria or missing log data.");
+          ImGui::Text("Ratios below %.0e are drawn at that level.", kPicardNormalizedZeroDisplayFloor);
+        }
+        if (hasRatios && ImPlot::BeginPlot("Normalized Picard ratios", ImVec2(-1.0f, 390.0f))) {
+          ImPlot::SetupAxes("Picard iteration", "Metric / tolerance", ImPlotAxisFlags_AutoFit);
+          ImPlot::SetupAxisScale(ImAxis_Y1, ImPlotScale_Log10);
+          // Pad in log space so linear fitting cannot push the lower bound to zero.
+          ImPlot::SetupAxisLimits(ImAxis_Y1, low / 2.0,
+                                 std::min(high, std::numeric_limits<double>::max() / 2.0) * 2.0,
+                                 ImGuiCond_Always);
+          ImPlot::SetupAxisFormat(ImAxis_Y1, "%.1e");
+          NormalizedPicardGetterData getterData{&attempt, 0};
+          ImPlot::PlotLineG("Velocity", normalizedPicardGetter, &getterData, count,
+                           {ImPlotProp_Marker, ImPlotMarker_Circle});
+          getterData.metric = 1;
+          ImPlot::PlotLineG("Pressure", normalizedPicardGetter, &getterData, count,
+                           {ImPlotProp_Marker, ImPlotMarker_Circle});
+          getterData.metric = 2;
+          ImPlot::PlotLineG("Divergence", normalizedPicardGetter, &getterData, count,
+                           {ImPlotProp_Marker, ImPlotMarker_Circle});
+          const double threshold = 1.0;
+          ImPlot::PlotInfLines("Tolerance", &threshold, 1,
+                              {ImPlotProp_Flags, ImPlotInfLinesFlags_Horizontal});
+          ImPlot::EndPlot();
+        }
+      }
+    }
+  }
+  ImGui::End();
+}
+
+void JobShowDialog::Draw(){
+  if (!m_job)
+    return;
   double now = ImGui::GetTime();
   if (m_job != m_last_job) {
     m_last_job = m_job;
-    m_last_refresh_time = now;
+    m_last_refresh_time = -1.0;
     m_follow_log = true;
-    m_job->UpdateOutput(m_max_visible_lines);
-  } else if (m_last_refresh_time < 0.0 || (now - m_last_refresh_time) >= 1.0) {
-    m_last_refresh_time = now;
-    m_job->UpdateOutput(m_max_visible_lines);
+    m_show_picard = true;
+    m_follow_picard = true;
+    m_picard_history.clear();
   }
-  
+  const double refreshInterval = m_is_implicit ? 0.25 : 1.0;
+  if (m_last_refresh_time < 0.0 || (now - m_last_refresh_time) >= refreshInterval) {
+    m_last_refresh_time = now;
+    RefreshOutput();
+  }
+
+  ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
+  const bool monitorVisible = ImGui::Begin("Job Progress", nullptr, ImGuiWindowFlags_NoDocking);
+  const ImVec2 monitorPosition = ImGui::GetWindowPos();
+  const float monitorWidth = ImGui::GetWindowWidth();
+  if (!monitorVisible) {
+    ImGui::End();
+    DrawPicardConvergence(monitorPosition, monitorWidth);
+    return;
+  }
+
   //cout << "viewing"<<endl;
   string str = m_job->getPathFile();
   ImGui::Text("Path: %s", str.c_str()  );
@@ -457,7 +584,11 @@ void JobShowDialog::Draw(){
     if (m_max_visible_lines < 1)
       m_max_visible_lines = 1;
     m_last_refresh_time = now;
-    m_job->UpdateOutput(m_max_visible_lines);
+    RefreshOutput();
+  }
+  if (m_is_implicit) {
+    ImGui::SameLine();
+    ImGui::Checkbox("Picard convergence", &m_show_picard);
   }
   
 
@@ -520,7 +651,7 @@ void JobShowDialog::Draw(){
   if (ImGui::Button("Stop Run")) {
     if (m_job != nullptr) {
       m_job->Stop();
-      m_job->UpdateOutput(m_max_visible_lines);
+      RefreshOutput();
     }
   }
   ImGui::SameLine();
@@ -542,7 +673,7 @@ void JobShowDialog::Draw(){
     ImGui::EndDisabled();
 
   ImGui::End();
-  }
+  DrawPicardConvergence(monitorPosition, monitorWidth);
 }
 /*
 void JobShowDialog::Draw(const char* title, bool* p_open, Job *job){
