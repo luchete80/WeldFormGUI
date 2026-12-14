@@ -469,7 +469,7 @@ void JobShowDialog::DrawPicardConvergence(const ImVec2& monitorPosition, float m
       ImGui::TextUnformatted("No Picard iterations in the solver log yet.");
     } else {
       ImGui::Checkbox("Follow latest attempt", &m_follow_picard);
-      const char* plotModes[] = {"Three graphs", "Normalized (one graph)"};
+      const char* plotModes[] = {"Separate graphs", "Normalized (one graph)"};
       ImGui::Combo("Plot", &m_picard_plot_mode, plotModes, IM_ARRAYSIZE(plotModes));
       const int latest = static_cast<int>(m_picard_history.size()) - 1;
       m_picard_attempt = m_follow_picard ? latest : std::clamp(m_picard_attempt, 0, latest);
@@ -481,6 +481,9 @@ void JobShowDialog::DrawPicardConvergence(const ImVec2& monitorPosition, float m
       const auto& attempt = m_picard_history[m_picard_attempt];
       if (attempt.step > 0)
         ImGui::Text("Time step %d, attempt %d", attempt.step, attempt.attempt);
+      const bool hasBubble = attempt.is3D &&
+          std::any_of(attempt.samples.begin(), attempt.samples.end(),
+                      [](const Job::PicardSample& sample) { return std::isfinite(sample.bubble); });
       const auto& first = attempt.samples.front();
       const int count = static_cast<int>(attempt.samples.size());
       if (m_picard_plot_mode == 0) {
@@ -498,6 +501,10 @@ void JobShowDialog::DrawPicardConvergence(const ImVec2& monitorPosition, float m
         drawMetric("Velocity convergence",
                    attempt.relativeVelocity ? "Relative change" : "Change (inf norm)",
                    &first.velocity);
+        if (hasBubble)
+          drawMetric("Bubble convergence",
+                     attempt.fixedPointResidual ? "Relative fixed-point residual" : "Relative change",
+                     &first.bubble);
         drawMetric("Pressure convergence", "Relative change", &first.pressure);
         drawMetric("Velocity divergence", attempt.is3D ? "L2 norm" : "Average",
                    &first.divergence);
@@ -537,6 +544,11 @@ void JobShowDialog::DrawPicardConvergence(const ImVec2& monitorPosition, float m
           getterData.metric = 2;
           ImPlot::PlotLineG("Divergence", normalizedPicardGetter, &getterData, count,
                            {ImPlotProp_Marker, ImPlotMarker_Circle});
+          if (hasBubble) {
+            getterData.metric = 3;
+            ImPlot::PlotLineG("Bubble", normalizedPicardGetter, &getterData, count,
+                             {ImPlotProp_Marker, ImPlotMarker_Circle});
+          }
           const double threshold = 1.0;
           ImPlot::PlotInfLines("Tolerance", &threshold, 1,
                               {ImPlotProp_Flags, ImPlotInfLinesFlags_Horizontal});

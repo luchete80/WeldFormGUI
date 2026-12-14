@@ -290,9 +290,9 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       ImGui::InputDouble("Aitken maximum omega", &m_picardAitkenMaxOmega, 0.0, 0.0, "%.4g");
       if (m_picardAitkenMaxOmega < m_picardAitkenMinOmega) m_picardAitkenMaxOmega = m_picardAitkenMinOmega;
       ImGui::Checkbox("Use Aitken for bubble", &m_picardUseAitkenBubble);
-      ImGui::BeginDisabled(!m_picardUseAitkenBubble);
       ImGui::InputDouble("Bubble omega", &m_omegaBubble, 0.0, 0.0, "%.4g");
       if (m_omegaBubble <= 0.0) m_omegaBubble = 0.4;
+      ImGui::BeginDisabled(!m_picardUseAitkenBubble);
       ImGui::InputDouble("Bubble Aitken min omega", &m_picardAitkenBubbleMinOmega, 0.0, 0.0, "%.4g");
       if (m_picardAitkenBubbleMinOmega <= 0.0) m_picardAitkenBubbleMinOmega = 0.05;
       ImGui::InputDouble("Bubble Aitken max omega", &m_picardAitkenBubbleMaxOmega, 0.0, 0.0, "%.4g");

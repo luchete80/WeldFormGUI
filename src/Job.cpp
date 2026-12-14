@@ -1084,10 +1084,11 @@ constexpr double unavailablePicardValue = std::numeric_limits<double>::quiet_NaN
 
 struct PicardCriteria {
   double velocity = unavailablePicardValue;
+  double bubble = unavailablePicardValue;
   double pressure = unavailablePicardValue;
   double divergence = unavailablePicardValue;
   double warmup = unavailablePicardValue;
-  bool fixedPointVelocity = false;
+  bool fixedPointResidual = false;
 };
 
 double picardMetric(const char* line, const char* label) {
@@ -1119,7 +1120,8 @@ void readPicardLine(const char* line, int& step, int& attempt, bool& newAttempt,
     criteria.pressure = picardMetric(line, ", pressTol=");
     criteria.divergence = picardMetric(line, ", divTol=");
     criteria.warmup = picardMetric(line, ", picardWarmupIter=");
-    criteria.fixedPointVelocity =
+    criteria.bubble = picardMetric(line, ", bubbleVelTol=");
+    criteria.fixedPointResidual =
         std::strstr(line, ", picardUseFixedPointResidual=true") != nullptr;
     return;
   }
@@ -1141,6 +1143,7 @@ void readPicardLine(const char* line, int& step, int& attempt, bool& newAttempt,
   }
 
   Job::PicardSample sample{};
+  sample.bubble = unavailablePicardValue;
   int iteration;
   bool relativeVelocity = true;
   const bool is3D = std::sscanf(line, " MINI3D Picard %d:", &iteration) == 1;
@@ -1149,6 +1152,7 @@ void readPicardLine(const char* line, int& step, int& attempt, bool& newAttempt,
       return;
     relativeVelocity = std::strstr(line, ", dv_rel=") != nullptr;
     sample.velocity = picardMetric(line, relativeVelocity ? ", dv_rel=" : ": |dv|_inf=");
+    sample.bubble = picardMetric(line, criteria.fixedPointResidual ? ", r_fp_b_rel=" : ", db_rel=");
     sample.pressure = picardMetric(line, ", dp_rel=");
     sample.divergence = picardMetric(line, ", div_l2=");
   } else {
@@ -1167,11 +1171,14 @@ void readPicardLine(const char* line, int& step, int& attempt, bool& newAttempt,
   double pressureTolerance = step == 1 ? 1.0
       : (step > 1 ? criteria.pressure : unavailablePicardValue);
   double divergenceTolerance = criteria.divergence;
+  double bubbleTolerance = unavailablePicardValue;
   if (is3D) {
-    if (criteria.fixedPointVelocity)
+    if (criteria.fixedPointResidual)
       velocityCriterion = picardMetric(line, ", r_fp_v_rel=");
     // MINI3D delays the pressure and divergence checks during Picard warmup.
     const bool checkingPressureAndDivergence = iteration >= criteria.warmup;
+    if (checkingPressureAndDivergence)
+      bubbleTolerance = criteria.bubble;
     pressureTolerance = checkingPressureAndDivergence
         ? picardTolerance3D(criteria.pressure) : unavailablePicardValue;
     divergenceTolerance = checkingPressureAndDivergence
@@ -1179,10 +1186,11 @@ void readPicardLine(const char* line, int& step, int& attempt, bool& newAttempt,
   }
   sample.normalized = {picardRatio(velocityCriterion, criteria.velocity),
                        picardRatio(sample.pressure, pressureTolerance),
-                       picardRatio(sample.divergence, divergenceTolerance)};
+                       picardRatio(sample.divergence, divergenceTolerance),
+                       picardRatio(sample.bubble, bubbleTolerance)};
   if (newAttempt || history.empty() || history.back().is3D != is3D ||
       sample.iteration <= history.back().samples.back().iteration) {
-    history.push_back({step, attempt, is3D, relativeVelocity, {}});
+    history.push_back({step, attempt, is3D, relativeVelocity, criteria.fixedPointResidual, {}});
     newAttempt = false;
   }
   history.back().samples.push_back(sample);

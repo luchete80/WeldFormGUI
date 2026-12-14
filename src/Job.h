@@ -26,7 +26,8 @@ public:
     double velocity;
     double pressure;
     double divergence;
-    std::array<double, 3> normalized; // Velocity, pressure, divergence. NaN when unavailable or inactive.
+    double bubble;
+    std::array<double, 4> normalized; // Velocity, pressure, divergence, bubble. NaN when unavailable or inactive.
   };
 
   struct PicardAttempt {
@@ -34,6 +35,7 @@ public:
     int attempt;
     bool is3D;
     bool relativeVelocity;
+    bool fixedPointResidual;
     std::vector<PicardSample> samples;
   };
 
