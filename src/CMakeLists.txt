@@ -552,6 +552,8 @@ foreach(runtime_target IN LISTS ROOT_RUNTIME_TARGETS)
     )
 endforeach()
 
+add_dependencies(${EXEC_NAME} copy_root_runtimes)
+
 add_custom_target(copy_runtime_scripts ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory
         ${CMAKE_BINARY_DIR}/scripts
