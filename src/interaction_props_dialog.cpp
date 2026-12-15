@@ -69,6 +69,10 @@ void InteractionPropsDialog::Draw()
   if (frictionMode != 0)
     ImGui::InputDouble("Coulomb friction coeff", &contact.coulombCoefficient, 0.01, 0.1, "%.4f");
   ImGui::InputDouble("Static Friction", &contact.fricCoeffStatic, 0.01, 0.1, "%.4f");
+  Step* firstStep = m_model->getStepCount() > 0 ? m_model->getStep(0) : nullptr;
+  const bool effectiveStepIsExplicit = firstStep == nullptr || !firstStep->isImplicit();
+  if (effectiveStepIsExplicit)
+    ImGui::InputDouble("Dynamic Friction (explicit)", &contact.fricCoeffDynamic, 0.01, 0.1, "%.4f");
   ImGui::InputDouble("Friction Reg. Vel. (implicit solver)",
                      &contact.frictionRegularizationVelocity,
                      0.01,

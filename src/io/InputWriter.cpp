@@ -736,6 +736,7 @@ bool InputWriter::writeToFile(std::string fname) {
   cont["unilateralDiagnosticTrackedPoints"] = contact.unilateralDiagnosticTrackedPoints;
   cont["frictionModel"] = contact.frictionModel;
   cont["fricCoeffStatic"] = contact.fricCoeffStatic;
+  cont["fricCoeffDynamic"] = contact.fricCoeffDynamic;
   if (contact.frictionModel == "coulomb" || contact.frictionModel == "coulomb_tresca")
     cont["coulombCoefficient"] = contact.coulombCoefficient;
   cont["frictionRegularizationVelocity"] = contact.frictionRegularizationVelocity;
@@ -1101,6 +1102,7 @@ bool InputWriter::writeImplicitToFile(std::string fname) {
     {"unilateralDiagnosticTrackedPoints", contact.unilateralDiagnosticTrackedPoints},
     {"frictionModel", contact.frictionModel},
     {"fricCoeffStatic", contact.fricCoeffStatic},
+    {"fricCoeffDynamic", contact.fricCoeffDynamic},
     {"frictionRegularizationVelocity", contact.frictionRegularizationVelocity},
     {"gapPenaltyScale", contact.gapPenaltyScale},
     {"heatCondCoeff", contact.heatCondCoeff},

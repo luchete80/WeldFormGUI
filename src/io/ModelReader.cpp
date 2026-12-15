@@ -146,6 +146,7 @@ bool ModelReader::readFromFile(const std::string& fname) {
         props.frictionModel = contact.value("frictionModel", std::string("shear"));
         props.coulombCoefficient = contact.value("coulombCoefficient", 0.3);
         props.fricCoeffStatic = contact.value("fricCoeffStatic", props.fricCoeffStatic);
+        props.fricCoeffDynamic = contact.value("fricCoeffDynamic", props.fricCoeffStatic);
         props.frictionRegularizationVelocity =
             contact.value("frictionRegularizationVelocity", props.frictionRegularizationVelocity);
         props.gapPenaltyScale = contact.value("gapPenaltyScale", props.gapPenaltyScale);

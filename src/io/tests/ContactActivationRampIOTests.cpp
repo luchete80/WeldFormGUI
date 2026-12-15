@@ -509,6 +509,7 @@ void testFrictionModels(const fs::path& directory)
     const double expectedCoefficient = usesCoulomb ? 0.42 : 0.3;
     model.contactProps().frictionModel = mode;
     model.contactProps().fricCoeffStatic = 0.5;
+    model.contactProps().fricCoeffDynamic = 0.27;
     model.contactProps().coulombCoefficient = 0.42;
     for (bool implicit : {false, true}) {
       model.getStep(0)->setStepType(implicit ? ImplicitStep : ExplicitStep);
@@ -518,6 +519,8 @@ void testFrictionModels(const fs::path& directory)
       const json contact = readJson(output)["Contact"][0];
       require(contact["frictionModel"] == mode && contact["fricCoeffStatic"] == 0.5,
               "both input writers must preserve friction model and static friction");
+      require(contact.contains("fricCoeffDynamic") && contact["fricCoeffDynamic"].get<double>() == 0.27,
+              "both input writers must preserve dynamic friction");
       require(usesCoulomb == contact.contains("coulombCoefficient"),
               "input writers must emit Coulomb coefficient only for Coulomb-based modes");
       if (usesCoulomb)
@@ -527,6 +530,7 @@ void testFrictionModels(const fs::path& directory)
       require(inputReader.readFromFile(output.string()), "friction input should round-trip");
       require(imported.contactProps().frictionModel == mode &&
                   imported.contactProps().fricCoeffStatic == 0.5 &&
+                  imported.contactProps().fricCoeffDynamic == 0.27 &&
                   imported.contactProps().coulombCoefficient == expectedCoefficient,
               "input reader must preserve friction settings");
     }
@@ -536,6 +540,8 @@ void testFrictionModels(const fs::path& directory)
     const json contact = readJson(output)["Contact"][0];
     require(contact["frictionModel"] == mode && contact["fricCoeffStatic"] == 0.5,
             "project writer must preserve friction model and static friction");
+    require(contact.contains("fricCoeffDynamic") && contact["fricCoeffDynamic"].get<double>() == 0.27,
+            "project writer must preserve dynamic friction");
     require(usesCoulomb == contact.contains("coulombCoefficient"),
             "project writer must emit Coulomb coefficient only for Coulomb-based modes");
     if (usesCoulomb)
@@ -545,6 +551,7 @@ void testFrictionModels(const fs::path& directory)
     require(modelReader.readFromFile(output.string()), "friction model should round-trip");
     require(imported.contactProps().frictionModel == mode &&
                 imported.contactProps().fricCoeffStatic == 0.5 &&
+                imported.contactProps().fricCoeffDynamic == 0.27 &&
                 imported.contactProps().coulombCoefficient == expectedCoefficient,
             "project reader must preserve friction settings");
   }
@@ -566,6 +573,24 @@ void testFrictionModels(const fs::path& directory)
     require(model.contactProps().frictionModel == "shear" && model.contactProps().coulombCoefficient == 0.3,
             "legacy project must reset friction defaults even without Contact");
   }
+
+  const fs::path legacyStaticInput = directory / "friction_legacy_static.wfinput";
+  {
+    std::ofstream output(legacyStaticInput);
+    output << R"({"Contact":[{"fricCoeffStatic":0.41}]})";
+  }
+  require(reader.readFromFile(legacyStaticInput.string()), "legacy input with static friction should load");
+  require(model.contactProps().fricCoeffStatic == 0.41 && model.contactProps().fricCoeffDynamic == 0.41,
+          "legacy input without dynamic friction must fall back to static friction");
+  const fs::path legacyStaticModel = directory / "friction_legacy_static.wfmodel";
+  {
+    std::ofstream output(legacyStaticModel);
+    output << R"({"Contact":[{"fricCoeffStatic":0.41}]})";
+  }
+  ModelReader legacyModelReader(&model);
+  require(legacyModelReader.readFromFile(legacyStaticModel.string()), "legacy project with static friction should load");
+  require(model.contactProps().fricCoeffStatic == 0.41 && model.contactProps().fricCoeffDynamic == 0.41,
+          "legacy project without dynamic friction must fall back to static friction");
 }
 
 int main(int argc, char** argv)

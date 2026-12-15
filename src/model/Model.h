@@ -54,6 +54,7 @@ struct ContactProperties {
   int unilateralDiagnosticTrackedPoints = 8;
   std::string frictionModel = "shear";
   double fricCoeffStatic = 0.0;
+  double fricCoeffDynamic = 0.0;
   double coulombCoefficient = 0.3;
   double frictionRegularizationVelocity = 0.0;
   double gapPenaltyScale = 2.0;

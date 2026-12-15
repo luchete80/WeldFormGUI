@@ -209,6 +209,7 @@ bool ModelWriter::writeToFile(std::string fname){
     {"unilateralDiagnosticTrackedPoints", m_model.contactProps().unilateralDiagnosticTrackedPoints},
     {"frictionModel", m_model.contactProps().frictionModel},
     {"fricCoeffStatic", m_model.contactProps().fricCoeffStatic},
+    {"fricCoeffDynamic", m_model.contactProps().fricCoeffDynamic},
     {"frictionRegularizationVelocity", m_model.contactProps().frictionRegularizationVelocity},
     {"gapPenaltyScale", m_model.contactProps().gapPenaltyScale},
     {"heatCondCoeff", m_model.contactProps().heatCondCoeff},
