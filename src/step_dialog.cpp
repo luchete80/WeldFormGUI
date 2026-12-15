@@ -235,6 +235,13 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
         m_implicit_type[IM_ARRAYSIZE(m_implicit_type) - 1] = '\0';
       }
     }
+    if (!is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
+      static const char* linear_solver_items[] = {"Eigen SparseLU", "PARDISO"};
+      int selection = m_linearSolver == 3 ? 1 : 0;
+      if (ImGui::Combo("Linear Solver", &selection, linear_solver_items,
+                       IM_ARRAYSIZE(linear_solver_items)))
+        m_linearSolver = selection == 1 ? 3 : 0;
+    }
     if (is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
       static const char* linear_solver_items[] = {
           "Eigen SparseLU", "MUMPS", "BiCGSTAB + ILUT (SparseLU fallback)", "PARDISO"};
