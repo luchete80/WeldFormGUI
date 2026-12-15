@@ -1037,6 +1037,7 @@ bool InputWriter::writeImplicitToFile(std::string fname) {
       normalizeImplicitSolverType(step->m_implicitType, step->m_implicitFormulation) == "picard")
     m_json["Configuration"]["LinearSolver"] =
         step->m_linearSolver == "MUMPS" ? "MUMPS" :
+        step->m_linearSolver == "PARDISO" ? "pardiso" :
         step->m_linearSolver == "BiCGSTAB_ILUT" ? "BiCGSTAB_ILUT" : "Eigen";
   if (step != nullptr && step->isImplicit() && m_model->getAnalysisType() == Solid3D &&
       step->usesRigidViscoplasticImplicitSolver() &&

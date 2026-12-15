@@ -307,6 +307,21 @@ void testSolverAngularRoundTrip(const fs::path &directory)
   require(restored.getStep(0)->m_nproc == 4 && restored.getStep(0)->m_linearSolver == "MUMPS",
           "thread count and linear solver should round-trip through wfmodel");
 
+  step->m_linearSolver = "PARDISO";
+  const fs::path pardisoInputPath = directory / "angular_solver_pardiso.wfinput";
+  InputWriter pardisoWriter(&model);
+  require(pardisoWriter.writeToFile(pardisoInputPath.string()), "PARDISO input should export");
+  std::ifstream pardisoInput(pardisoInputPath);
+  json pardisoRoot;
+  pardisoInput >> pardisoRoot;
+  require(pardisoRoot.at("Configuration").at("LinearSolver") == "pardiso",
+          "PARDISO should export the canonical backend token");
+  Model pardisoImported;
+  InputReader pardisoReader(&pardisoImported);
+  require(pardisoReader.readFromFile(pardisoInputPath.string()), "PARDISO input should import");
+  require(pardisoImported.getStep(0)->m_linearSolver == "PARDISO",
+          "PARDISO should survive input round-trip");
+
   step->m_linearSolver = "BiCGSTAB_ILUT";
   step->m_linearSolverStartSteps = 7;
   const fs::path iterativeInputPath = directory / "angular_solver_bicgstab.wfinput";

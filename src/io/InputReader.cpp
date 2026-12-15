@@ -201,7 +201,8 @@ void readStep(const json& root, Model* model)
   step->m_nproc = conf.value("Nproc", step->m_nproc);
   if (step->m_nproc < 1) step->m_nproc = 1;
   step->m_linearSolver = conf.value("LinearSolver", std::string("Eigen"));
-  if (step->m_linearSolver != "MUMPS" && step->m_linearSolver != "BiCGSTAB_ILUT")
+  if (step->m_linearSolver != "MUMPS" && step->m_linearSolver != "PARDISO" &&
+      step->m_linearSolver != "BiCGSTAB_ILUT")
     step->m_linearSolver = "Eigen";
   step->m_linearSolverStartSteps = std::max(
       0, conf.value("LinearSolverStartSteps", step->m_linearSolverStartSteps));

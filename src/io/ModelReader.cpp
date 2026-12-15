@@ -737,6 +737,7 @@ bool ModelReader::readFromFile(const std::string& fname) {
                 step->m_implicitType = implicit.value("type", "Picard");
                 step->m_linearSolver = implicit.value("linearSolver", std::string("Eigen"));
                 if (step->m_linearSolver != "MUMPS" &&
+                    step->m_linearSolver != "PARDISO" &&
                     step->m_linearSolver != "BiCGSTAB_ILUT")
                     step->m_linearSolver = "Eigen";
                 step->m_linearSolverStartSteps = std::max(

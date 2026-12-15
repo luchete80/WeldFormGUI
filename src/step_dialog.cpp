@@ -67,7 +67,8 @@ void StepDialog::InitFromStep(Step *step) {
 
   m_nproc = step->m_nproc;
   m_linearSolver = step->m_linearSolver == "MUMPS" ? 1 :
-                   step->m_linearSolver == "BiCGSTAB_ILUT" ? 2 : 0;
+                   step->m_linearSolver == "BiCGSTAB_ILUT" ? 2 :
+                   step->m_linearSolver == "PARDISO" ? 3 : 0;
   m_linearSolverStartSteps = step->m_linearSolverStartSteps;
   m_cflFactor = step->m_cflFactor;
   for (int i = 0; i < 3; ++i)
@@ -236,7 +237,7 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
     }
     if (is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
       static const char* linear_solver_items[] = {
-          "Eigen SparseLU", "MUMPS", "BiCGSTAB + ILUT (SparseLU fallback)"};
+          "Eigen SparseLU", "MUMPS", "BiCGSTAB + ILUT (SparseLU fallback)", "PARDISO"};
       ImGui::Combo("Linear Solver: SparseLU start, then iterative", &m_linearSolver,
                    linear_solver_items, IM_ARRAYSIZE(linear_solver_items));
       if (m_linearSolver == 2) {
@@ -340,7 +341,8 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       step->setStepType(static_cast<StepType>(m_step_type));
       step->m_nproc = m_nproc;
       step->m_linearSolver = m_linearSolver == 1 ? "MUMPS" :
-                             m_linearSolver == 2 ? "BiCGSTAB_ILUT" : "Eigen";
+                             m_linearSolver == 2 ? "BiCGSTAB_ILUT" :
+                             m_linearSolver == 3 ? "PARDISO" : "Eigen";
       step->m_linearSolverStartSteps = std::max(0, m_linearSolverStartSteps);
       step->m_cflFactor = m_cflFactor;
       for (int i = 0; i < 3; ++i)
