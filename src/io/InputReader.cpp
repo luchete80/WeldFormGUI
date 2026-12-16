@@ -129,6 +129,8 @@ void readStep(const json& root, Model* model)
     step->setStepType(ImplicitStep);
     const json& implicit = conf["solver"]["implicit"];
     step->m_implicitProfilingEnabled = implicit.value("profilingEnabled", false);
+    step->m_implicitFullSymmetryOutput =
+        implicit.contains("symmetryOutput") && implicit["symmetryOutput"] == "full";
     step->m_implicitFormulation =
         implicitFormulationFromConfigString(implicit.value("formulation", std::string("rigid_viscoplastic")));
     if (implicit.contains("type")) {

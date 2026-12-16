@@ -40,6 +40,7 @@ struct StepDialog {
 
   int m_implicit_formulation = static_cast<int>(ImplicitFormulation::RigidViscoplastic);
   bool m_implicitProfilingEnabled = false;
+  bool m_implicitFullSymmetryOutput = false;
   char m_implicit_type[128] = "Picard";
   double m_velTol = 5e-2;
   double m_bubbleVelTol = 5e-2;

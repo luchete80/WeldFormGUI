@@ -902,11 +902,26 @@ void Mesh::genFromGmshModel() {
 
     std::cout << "Total elements: " << elementCount << std::endl;
 
-    // Crear nodos
-    m_node_count = pts.size();
-    for(std::size_t p = 0; p < pts.size(); p++) {
-        m_node.push_back(new Node(pts[p][0], pts[p][1], pts[p][2], static_cast<int>(p) + 1));
+    // Lower-dimensional entities can have nodes outside the retained mesh.
+    std::vector<bool> usedNodes(pts.size(), false);
+    for (const auto& element : elements) {
+        if (element.dim == max_mesh_dim) {
+            for (int nodeIndex : element.connectivity) {
+                usedNodes[nodeIndex] = true;
+            }
+        }
     }
+
+    std::vector<Node*> nodesByIndex(pts.size(), nullptr);
+    for(std::size_t p = 0; p < pts.size(); p++) {
+        if (usedNodes[p]) {
+            auto* node = new Node(pts[p][0], pts[p][1], pts[p][2],
+                                  static_cast<int>(m_node.size()) + 1);
+            m_node.push_back(node);
+            nodesByIndex[p] = node;
+        }
+    }
+    m_node_count = m_node.size();
 
     // Crear elementos - INSERCIÓN SEGÚN EL TIPO DE ELEMENTO
     for(std::size_t e = 0; e < elements.size(); e++) {
@@ -919,11 +934,7 @@ void Mesh::genFromGmshModel() {
         
         // Crear vector de nodos para el elemento
         for(int nodeIndex : elements[e].connectivity) {
-            if(nodeIndex >= 0 && nodeIndex < m_node.size()) {
-                elementNodes.push_back(m_node[nodeIndex]);
-            } else {
-                std::cerr << "Error: Invalid node index " << nodeIndex << " in element " << e << std::endl;
-            }
+            elementNodes.push_back(nodesByIndex[nodeIndex]);
         }
 
         if(numNodes == 2) {

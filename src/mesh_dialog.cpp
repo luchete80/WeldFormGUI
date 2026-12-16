@@ -260,28 +260,15 @@ void MeshDialog::Draw(const char* title, bool* p_open, Model *model, Part *part)
   m_v.y = vv[1];
   m_v.z = vv[2];
   
-  // NUEVO: Deslizador para tamaño de elemento
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Text("Mesh Settings");
-  
-  // Define un rango razonable para el tamaño de elemento
-  float min_size = 0.01f;
-  float max_size = 10.0f;
-  
-  bool preview_settings_changed = false;
 
-  preview_settings_changed |=
-    ImGui::SliderFloat("Element Size", &m_element_size, min_size, max_size, "%.2e", ImGuiSliderFlags_Logarithmic);
-  ImGui::SameLine();
-  //HelpMarker("Smaller values = finer mesh, larger values = coarser mesh");
-  
-  // Input numérico para mayor precisión
-  preview_settings_changed |=
-    ImGui::InputFloat("##ElementSizeInput", &m_element_size, 1.0e-3f, 1.0e-2f, "%.2e");
+  bool preview_settings_changed =
+    ImGui::InputDouble("Element Size", &m_element_size, 0.0, 0.0, "%.7e");
   ImGui::SameLine();
   if (ImGui::Button("Default##Size")) {
-      m_element_size = 1.0f; // Valor por defecto
+      m_element_size = 1.0;
       preview_settings_changed = true;
   }
 
@@ -486,6 +473,11 @@ void MeshDialog::Draw(const char* title, bool* p_open, Model *model, Part *part)
   ImGui::Spacing();
   ImGui::Separator();
   
+  const bool validElementSize = std::isfinite(m_element_size) && m_element_size > 0.0;
+  if (!validElementSize) {
+    ImGui::TextUnformatted("Element size must be finite and greater than zero.");
+  }
+  ImGui::BeginDisabled(!validElementSize);
   if (ImGui::Button("Ok")) {
     part->setId(m_id);
     part->setVel(m_v);
@@ -501,6 +493,7 @@ void MeshDialog::Draw(const char* title, bool* p_open, Model *model, Part *part)
     m_seed_pick_mode = false;
     *p_open = false;
   }
+  ImGui::EndDisabled();
   
   ImGui::SameLine();
   if (ImGui::Button("Cancel")) {
