@@ -9568,11 +9568,16 @@ void Editor::drawGui() {
   /////////////////////////////////
   if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImport", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
-    // action if OK
-    if (ImGuiFileDialog::Instance()->IsOk())
-    {
+    auto* dialog = ImGuiFileDialog::Instance();
+    std::string filePathName;
+    if (dialog->IsOk()) {
       RememberCurrentFileDialogPath();
-      std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
+      filePathName = dialog->GetFilePathName();
+    }
+    dialog->Close();
+
+    // An import failure must return to the rest of drawGui, including ImGui::End().
+    const auto importGeometry = [&]() {
       cout << "file path name "<<filePathName<<endl;
       cout << "Adding part "<<endl;
 
@@ -9596,21 +9601,39 @@ void Editor::drawGui() {
 
         try {
           gmsh::clear();
-          gmsh::open(filePathName);
+          // A parser exception can leave this Gmsh session busy even after clear().
+          // Let the parser finish, then reject any error it recorded.
+          double abort_on_error = 0;
+          gmsh::option::getNumber("General.AbortOnError", abort_on_error);
+          gmsh::logger::start();
+          std::vector<std::string> messages;
+          try {
+            gmsh::option::setNumber("General.AbortOnError", 0);
+            gmsh::open(filePathName);
+            gmsh::logger::get(messages);
+          } catch (...) {
+            gmsh::logger::stop();
+            gmsh::option::setNumber("General.AbortOnError", abort_on_error);
+            throw;
+          }
+          gmsh::logger::stop();
+          gmsh::option::setNumber("General.AbortOnError", abort_on_error);
+          const auto import_error = std::find_if(messages.begin(), messages.end(),
+              [](const std::string& message) { return message.rfind("Error: ", 0) == 0; });
+          if (import_error != messages.end())
+            throw std::runtime_error(import_error->substr(7));
           gmsh::write(occ_input_path.string());
           gmsh::clear();
         } catch (const std::exception& e) {
           gmsh::clear();
           std::cerr << "Failed to import GEO with Gmsh: " << e.what() << std::endl;
           appendToAppConsole(std::string("Failed to import GEO with Gmsh: ") + e.what() + "\n");
-          ImGuiFileDialog::Instance()->Close();
           return;
         }
 
         if (!fs::exists(occ_input_path)) {
           std::cerr << "Failed to convert GEO to STEP: " << occ_input_path << std::endl;
           appendToAppConsole("Failed to convert GEO to STEP for OCC display\n");
-          ImGuiFileDialog::Instance()->Close();
           return;
         }
         use_occ_shape_display = true;
@@ -9622,7 +9645,6 @@ void Editor::drawGui() {
       } else {
         std::cerr << "Unsupported geometry format: " << ext << std::endl;
         appendToAppConsole("Unsupported geometry format: " + ext + "\n");
-        ImGuiFileDialog::Instance()->Close();
         return;
       }
 
@@ -9632,7 +9654,6 @@ void Editor::drawGui() {
         delete geo;
         std::cerr << "Failed to load geometry into OCC: " << occ_input_path << std::endl;
         appendToAppConsole("Failed to load geometry into OCC: " + occ_input_path.string() + "\n");
-        ImGuiFileDialog::Instance()->Close();
         return;
       }
 
@@ -9644,7 +9665,6 @@ void Editor::drawGui() {
           delete geo;
           std::cerr << "Failed to create vtkOCCTGeom from OCC shape: " << occ_input_path << std::endl;
           appendToAppConsole("Failed to create vtkOCCTGeom from OCC shape: " + occ_input_path.string() + "\n");
-          ImGuiFileDialog::Instance()->Close();
           return;
         }
       } else {
@@ -9653,7 +9673,6 @@ void Editor::drawGui() {
           delete geo;
           std::cerr << "Failed to create vtkOCCTGeom from: " << occ_input_path << std::endl;
           appendToAppConsole("Failed to create vtkOCCTGeom from: " + occ_input_path.string() + "\n");
-          ImGuiFileDialog::Instance()->Close();
           return;
         }
       }
@@ -9680,12 +9699,10 @@ void Editor::drawGui() {
 
       getApp().Update(); //To create graphic GEOMETRY (ADD vtkOCCTGeom TR)
       markActiveModelDirty();
-    
-    }
-    
-    // close
-    ImGuiFileDialog::Instance()->Close();
-  }  
+    };
+    if (!filePathName.empty())
+      importGeometry();
+  }
 
   if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgImportMesh", ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
   {
