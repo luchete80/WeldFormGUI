@@ -96,6 +96,7 @@ void StepDialog::InitFromStep(Step *step) {
 
   m_implicit_formulation = static_cast<int>(step->m_implicitFormulation);
   m_implicitProfilingEnabled = step->m_implicitProfilingEnabled;
+  m_implicitFullSymmetryOutput = step->m_implicitFullSymmetryOutput;
   std::strncpy(m_implicit_type, step->m_implicitType.c_str(), sizeof(m_implicit_type) - 1);
   m_implicit_type[sizeof(m_implicit_type) - 1] = '\0';
   m_velTol = step->m_velTol;
@@ -234,6 +235,13 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
                      IM_ARRAYSIZE(m_implicit_type) - 1);
         m_implicit_type[IM_ARRAYSIZE(m_implicit_type) - 1] = '\0';
       }
+    }
+    if (is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
+      static const char* symmetry_output_items[] = {"Sector", "Total"};
+      int symmetry_output_index = m_implicitFullSymmetryOutput ? 1 : 0;
+      if (ImGui::Combo("Symmetry output", &symmetry_output_index,
+                       symmetry_output_items, IM_ARRAYSIZE(symmetry_output_items)))
+        m_implicitFullSymmetryOutput = symmetry_output_index == 1;
     }
     if (!is3D && !isJ2Implicit && implicitSolverTypeComboIndex(m_implicit_type) == 0) {
       static const char* linear_solver_items[] = {"Eigen SparseLU", "PARDISO", "MUMPS"};
@@ -376,6 +384,7 @@ void StepDialog::Draw(const char* title, bool* p_open, Step* step, bool is3D) {
       step->m_elemLengthFraction = m_elemLengthFraction;
       step->m_implicitFormulation = static_cast<ImplicitFormulation>(m_implicit_formulation);
       step->m_implicitProfilingEnabled = m_implicitProfilingEnabled;
+      step->m_implicitFullSymmetryOutput = m_implicitFullSymmetryOutput;
       step->m_implicitType = m_implicit_type;
       step->m_velTol = m_velTol;
       step->m_bubbleVelTol = m_bubbleVelTol;

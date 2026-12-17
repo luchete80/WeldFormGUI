@@ -1071,6 +1071,10 @@ bool InputWriter::writeImplicitToFile(std::string fname) {
         makeImplicitSolverJson(step, m_model->getAnalysisType() == Solid3D);
     m_json["Configuration"]["solver"]["implicit"]["profilingEnabled"] =
         step->m_implicitProfilingEnabled;
+    if (step->m_implicitFullSymmetryOutput && m_model->getAnalysisType() == Solid3D &&
+        step->usesRigidViscoplasticImplicitSolver() &&
+        normalizeImplicitSolverType(step->m_implicitType, step->m_implicitFormulation) == "picard")
+      m_json["Configuration"]["solver"]["implicit"]["symmetryOutput"] = "full";
   }
   appendSymmetryPlanesToConfiguration(m_json["Configuration"], m_model);
 

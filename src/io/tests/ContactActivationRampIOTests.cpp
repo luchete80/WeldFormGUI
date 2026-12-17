@@ -369,6 +369,55 @@ void testUnilateralActiveSetDampingPersistence(const fs::path& directory)
           "project reader and writer must preserve damping state");
 }
 
+void testSymmetryOutputPersistence(const fs::path& directory)
+{
+  const fs::path source = directory / "symmetry_source.wfinput";
+  {
+    std::ofstream input(source);
+    input << R"({"Configuration":{"domType":"3D","solver":{"implicit":{"type":"picard"}}}})";
+  }
+  Model model;
+  InputReader reader(&model);
+  require(reader.readFromFile(source.string()), "symmetry source should load");
+  Step* step = model.getStep(0);
+  require(step && !step->m_implicitFullSymmetryOutput,
+          "legacy input must default to sector output");
+
+  const fs::path output = directory / "symmetry_export.wfinput";
+  InputWriter writer(&model);
+  require(writer.writeToFile(output.string()), "default sector should export");
+  const json sector = readJson(output);
+  require(!sector.at("Configuration").at("solver").at("implicit").contains("symmetryOutput"),
+          "sector must preserve the historical input schema");
+
+  step->m_implicitFullSymmetryOutput = true;
+  require(writer.writeToFile(output.string()), "total symmetry output should export");
+  json total = readJson(output);
+  auto& implicit = total.at("Configuration").at("solver").at("implicit");
+  require(implicit.at("symmetryOutput") == "full", "total must export as full");
+  implicit.erase("symmetryOutput");
+  require(total == sector, "total may change only the symmetry option in the input");
+
+  Model imported;
+  InputReader importer(&imported);
+  require(importer.readFromFile(output.string()) &&
+              imported.getStep(0)->m_implicitFullSymmetryOutput,
+          "full input must restore the setting");
+
+  const fs::path project = directory / "symmetry_export.wfmodel";
+  ModelWriter projectWriter(model);
+  require(projectWriter.writeToFile(project.string()), "full project should save");
+  Model reopened;
+  ModelReader projectReader(&reopened);
+  require(projectReader.readFromFile(project.string()) &&
+              reopened.getStep(0)->m_implicitFullSymmetryOutput,
+          "full project must restore the setting");
+
+  step->m_implicitFullSymmetryOutput = false;
+  require(writer.writeToFile(output.string()), "switching back to sector should export");
+  require(readJson(output) == sector, "switching back to sector must restore the original input");
+}
+
 void testUnilateralDiagnosticSettings(const fs::path& directory)
 {
   Model fresh;
@@ -610,6 +659,7 @@ int main(int argc, char** argv)
     testFrictionModels(directory);
     testUnilateralContactExportPreservesSettings(directory);
     testUnilateralActiveSetDampingPersistence(directory);
+    testSymmetryOutputPersistence(directory);
     testUnilateralDiagnosticSettings(directory);
     testEnabledRoundTripAndPreservation(directory);
     testInvalidWidthsBlockWrites(directory);
